@@ -1949,6 +1949,17 @@ inline void DEMDynamicThread::contactEventArraysResize(size_t nContactPairs) {
         DEME_DUAL_ARRAY_RESIZE(contactTorque_convToForce, nContactPairs, make_float3(0));
         DEME_DUAL_ARRAY_RESIZE(contactPointGeometryA, nContactPairs, make_float3(0));
         DEME_DUAL_ARRAY_RESIZE(contactPointGeometryB, nContactPairs, make_float3(0));
+        // DualArray::resize(n, val) fills HOST values only; the grown DEVICE tail is raw
+        // recycled memory. contactPointGeometryA/B are only ever written for entries with
+        // ContactType != NOT_A_CONTACT, yet forceToAngAcc reads them for ALL entries
+        // (cross(cntPnt, 0) is 0 for finite garbage but NaN for NaN/inf garbage), so a
+        // margin-only entry with NaN tail garbage becomes a persistent NaN injector into
+        // its owner's angular acceleration (issue #71 phantom livelock). Zero the device
+        // ranges here; real contacts rewrite theirs every step.
+        DEME_GPU_CALL(cudaMemset(contactForces.data(), 0, nContactPairs * sizeof(float3)));
+        DEME_GPU_CALL(cudaMemset(contactTorque_convToForce.data(), 0, nContactPairs * sizeof(float3)));
+        DEME_GPU_CALL(cudaMemset(contactPointGeometryA.data(), 0, nContactPairs * sizeof(float3)));
+        DEME_GPU_CALL(cudaMemset(contactPointGeometryB.data(), 0, nContactPairs * sizeof(float3)));
     }
 
     // Re-packing pointers now is automatic
@@ -2050,6 +2061,7 @@ inline void DEMDynamicThread::sendToTheirBuffer() {
         DEME_GPU_CALL(cudaMemcpy(omg.data(), granData->omgBarX, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
         DEME_GPU_CALL(cudaMemcpy(alp.data(), granData->alphaX, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
         size_t nanQ = 0, zeroQ = 0, nanOmg = 0, nanAlp = 0;
+        long firstAlpIdx[6] = {-1, -1, -1, -1, -1, -1};
         for (size_t i = 0; i < nOwn; i++) {
             const float n2 = qw[i] * qw[i] + qx[i] * qx[i] + qy[i] * qy[i] + qz[i] * qz[i];
             if (!std::isfinite(n2)) {
@@ -2059,10 +2071,15 @@ inline void DEMDynamicThread::sendToTheirBuffer() {
             }
             if (!std::isfinite(omg[i]))
                 nanOmg++;
-            if (!std::isfinite(alp[i]))
+            if (!std::isfinite(alp[i])) {
+                if (nanAlp < 6)
+                    firstAlpIdx[nanAlp] = (long)i;
                 nanAlp++;
+            }
         }
-        DEME_WEDGE_TRACE("dT send nanQ=%zu zeroQ=%zu nanOmg=%zu nanAlp=%zu", nanQ, zeroQ, nanOmg, nanAlp);
+        DEME_WEDGE_TRACE("dT send nanQ=%zu zeroQ=%zu nanOmg=%zu nanAlp=%zu nOwn=%zu alpIdx=%ld,%ld,%ld,%ld,%ld,%ld",
+                         nanQ, zeroQ, nanOmg, nanAlp, nOwn, firstAlpIdx[0], firstAlpIdx[1], firstAlpIdx[2],
+                         firstAlpIdx[3], firstAlpIdx[4], firstAlpIdx[5]);
     }
 }
 
