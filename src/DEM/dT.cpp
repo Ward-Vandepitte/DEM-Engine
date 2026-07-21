@@ -2042,19 +2042,27 @@ inline void DEMDynamicThread::sendToTheirBuffer() {
 
     if (deme::wedgeTraceOn()) {
         const size_t nOwn = simParams->nOwnerBodies;
-        std::vector<float> src(nOwn), dst(nOwn);
-        DEME_GPU_CALL(cudaMemcpy(src.data(), granData->oriQw, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
-        DEME_GPU_CALL(
-            cudaMemcpy(dst.data(), granData->pKTOwnedBuffer_oriQ0, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
-        size_t nanSrc = 0, nanDst = 0;
+        std::vector<float> qw(nOwn), qx(nOwn), qy(nOwn), qz(nOwn), omg(nOwn), alp(nOwn);
+        DEME_GPU_CALL(cudaMemcpy(qw.data(), granData->oriQw, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
+        DEME_GPU_CALL(cudaMemcpy(qx.data(), granData->oriQx, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
+        DEME_GPU_CALL(cudaMemcpy(qy.data(), granData->oriQy, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
+        DEME_GPU_CALL(cudaMemcpy(qz.data(), granData->oriQz, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
+        DEME_GPU_CALL(cudaMemcpy(omg.data(), granData->omgBarX, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
+        DEME_GPU_CALL(cudaMemcpy(alp.data(), granData->alphaX, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
+        size_t nanQ = 0, zeroQ = 0, nanOmg = 0, nanAlp = 0;
         for (size_t i = 0; i < nOwn; i++) {
-            if (!std::isfinite(src[i]))
-                nanSrc++;
-            if (!std::isfinite(dst[i]))
-                nanDst++;
+            const float n2 = qw[i] * qw[i] + qx[i] * qx[i] + qy[i] * qy[i] + qz[i] * qz[i];
+            if (!std::isfinite(n2)) {
+                nanQ++;
+            } else if (n2 < 1e-12f) {
+                zeroQ++;
+            }
+            if (!std::isfinite(omg[i]))
+                nanOmg++;
+            if (!std::isfinite(alp[i]))
+                nanAlp++;
         }
-        DEME_WEDGE_TRACE("dT send nanSrcQw=%zu nanDstQw=%zu dstPtr=%p", nanSrc, nanDst,
-                         (void*)granData->pKTOwnedBuffer_oriQ0);
+        DEME_WEDGE_TRACE("dT send nanQ=%zu zeroQ=%zu nanOmg=%zu nanAlp=%zu", nanQ, zeroQ, nanOmg, nanAlp);
     }
 }
 
