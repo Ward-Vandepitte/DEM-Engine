@@ -1650,6 +1650,7 @@ src/DEM/CMakeFiles/DEM.dir/dT.cpp.o: /home/ward/work/DEM-Engine/src/DEM/dT.cpp \
   /home/ward/work/DEM-Engine/src/DEM/HostSideHelpers.hpp \
   /home/ward/work/DEM-Engine/src/DEM/Structs.h \
   /home/ward/work/DEM-Engine/src/DEM/VariableTypes.h \
+  /home/ward/work/DEM-Engine/src/DEM/WedgeTrace.h \
   /home/ward/work/DEM-Engine/src/DEM/dT.h \
   /home/ward/work/DEM-Engine/src/DEM/kT.h \
   /home/ward/work/DEM-Engine/src/algorithms/DEMStaticDeviceSubroutines.h \
@@ -2061,6 +2062,7 @@ src/DEM/CMakeFiles/DEM.dir/kT.cpp.o: /home/ward/work/DEM-Engine/src/DEM/kT.cpp \
   /home/ward/work/DEM-Engine/src/DEM/HostSideHelpers.hpp \
   /home/ward/work/DEM-Engine/src/DEM/Structs.h \
   /home/ward/work/DEM-Engine/src/DEM/VariableTypes.h \
+  /home/ward/work/DEM-Engine/src/DEM/WedgeTrace.h \
   /home/ward/work/DEM-Engine/src/DEM/dT.h \
   /home/ward/work/DEM-Engine/src/DEM/kT.h \
   /home/ward/work/DEM-Engine/src/algorithms/DEMStaticDeviceSubroutines.h \
@@ -2494,6 +2496,8 @@ src/DEM/CMakeFiles/DEM.dir/kT.cpp.o: /home/ward/work/DEM-Engine/src/DEM/kT.cpp \
 /usr/include/x86_64-linux-gnu/c++/13/bits/gthr.h:
 
 /usr/include/x86_64-linux-gnu/c++/13/bits/error_constants.h:
+
+/home/ward/work/DEM-Engine/src/DEM/WedgeTrace.h:
 
 /usr/include/x86_64-linux-gnu/c++/13/bits/cxxabi_tweaks.h:
 

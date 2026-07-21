@@ -2260,6 +2260,7 @@ src/DEM/CMakeFiles/DEME.dir/dT.cpp.o: /home/ward/work/DEM-Engine/src/DEM/dT.cpp 
   /home/ward/work/DEM-Engine/src/DEM/HostSideHelpers.hpp \
   /home/ward/work/DEM-Engine/src/DEM/Structs.h \
   /home/ward/work/DEM-Engine/src/DEM/VariableTypes.h \
+  /home/ward/work/DEM-Engine/src/DEM/WedgeTrace.h \
   /home/ward/work/DEM-Engine/src/DEM/dT.h \
   /home/ward/work/DEM-Engine/src/DEM/kT.h \
   /home/ward/work/DEM-Engine/src/algorithms/DEMStaticDeviceSubroutines.h \
@@ -2671,6 +2672,7 @@ src/DEM/CMakeFiles/DEME.dir/kT.cpp.o: /home/ward/work/DEM-Engine/src/DEM/kT.cpp 
   /home/ward/work/DEM-Engine/src/DEM/HostSideHelpers.hpp \
   /home/ward/work/DEM-Engine/src/DEM/Structs.h \
   /home/ward/work/DEM-Engine/src/DEM/VariableTypes.h \
+  /home/ward/work/DEM-Engine/src/DEM/WedgeTrace.h \
   /home/ward/work/DEM-Engine/src/DEM/dT.h \
   /home/ward/work/DEM-Engine/src/DEM/kT.h \
   /home/ward/work/DEM-Engine/src/algorithms/DEMStaticDeviceSubroutines.h \
@@ -3062,6 +3064,8 @@ src/DEM/CMakeFiles/DEME.dir/kT.cpp.o: /home/ward/work/DEM-Engine/src/DEM/kT.cpp 
 /home/ward/work/DEM-Engine/src/DEM/kT.cpp:
 
 /home/ward/work/DEM-Engine/src/algorithms/DEMStaticDeviceSubroutines.h:
+
+/home/ward/work/DEM-Engine/src/DEM/WedgeTrace.h:
 
 /home/ward/work/DEM-Engine/src/DEM/dT.cpp:
 

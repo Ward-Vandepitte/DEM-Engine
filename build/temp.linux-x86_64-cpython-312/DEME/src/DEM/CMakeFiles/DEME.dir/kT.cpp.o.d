@@ -330,8 +330,9 @@ src/DEM/CMakeFiles/DEME.dir/kT.cpp.o: \
  /usr/include/c++/13/bits/random.tcc /usr/include/c++/13/future \
  /usr/include/c++/13/bits/atomic_futex.h \
  /home/ward/work/DEM-Engine/src/DEM/VariableTypes.h \
- /usr/include/c++/13/typeindex /home/ward/work/DEM-Engine/src/DEM/dT.h \
- /usr/include/c++/13/functional \
+ /usr/include/c++/13/typeindex \
+ /home/ward/work/DEM-Engine/src/DEM/WedgeTrace.h \
+ /home/ward/work/DEM-Engine/src/DEM/dT.h /usr/include/c++/13/functional \
  /home/ward/work/DEM-Engine/src/DEM/AuxClasses.h \
  /home/ward/work/DEM-Engine/src/DEM/../core/utils/JitHelper.h \
  /home/ward/work/DEM-Engine/src/algorithms/DEMStaticDeviceSubroutines.h \

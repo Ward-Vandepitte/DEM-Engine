@@ -3,6 +3,7 @@
 //
 //	SPDX-License-Identifier: BSD-3-Clause
 
+#include <DEM/WedgeTrace.h>
 #include <cub/cub.cuh>
 // #include <thrust/sort.h>
 #include <kernel/DEMHelperKernels.cuh>
@@ -94,6 +95,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
         size_t blocks_needed_for_bodies =
             (simParams->nSpheresGM + DEME_NUM_BODIES_PER_BLOCK - 1) / DEME_NUM_BODIES_PER_BLOCK;
 
+        DEME_WEDGE_TRACE("CD k:getNumberOfBinsEachSphereTouches L97");
         bin_sphere_kernels->kernel("getNumberOfBinsEachSphereTouches")
             .instantiate()
             .configure(dim3(blocks_needed_for_bodies), dim3(DEME_NUM_BODIES_PER_BLOCK), 0, this_stream)
@@ -106,6 +108,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
         CD_temp_arr_bytes = (simParams->nSpheresGM + 1) * sizeof(binSphereTouchPairs_t);
         binSphereTouchPairs_t* numBinsSphereTouchesScan =
             (binSphereTouchPairs_t*)scratchPad.allocateTempVector("numBinsSphereTouchesScan", CD_temp_arr_bytes);
+        DEME_WEDGE_TRACE("CD cub:DEMPrefixScan L109");
         cubDEMPrefixScan<binsSphereTouches_t, binSphereTouchPairs_t>(numBinsSphereTouches, numBinsSphereTouchesScan,
                                                                      simParams->nSpheresGM, this_stream, scratchPad);
         // If there are temp variables that need both device and host copies, we just create DualStruct on-spot
@@ -126,6 +129,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
         CD_temp_arr_bytes = (simParams->nSpheresGM + 1) * sizeof(binSphereTouchPairs_t);
         binSphereTouchPairs_t* numAnalGeoSphereTouchesScan =
             (binSphereTouchPairs_t*)scratchPad.allocateTempVector("numAnalGeoSphereTouchesScan", CD_temp_arr_bytes);
+        DEME_WEDGE_TRACE("CD cub:DEMPrefixScan L129");
         cubDEMPrefixScan<objID_t, binSphereTouchPairs_t>(numAnalGeoSphereTouches, numAnalGeoSphereTouchesScan,
                                                          simParams->nSpheresGM, this_stream, scratchPad);
         deviceAdd<size_t, objID_t, binSphereTouchPairs_t>(
@@ -154,6 +158,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
         bodyID_t* sphereIDsEachBinTouches =
             (bodyID_t*)scratchPad.allocateTempVector("sphereIDsEachBinTouches", CD_temp_arr_bytes);
         // This kernel is also responsible of figuring out sphere--analytical geometry pairs
+        DEME_WEDGE_TRACE("CD k:populateBinSphereTouchingPairs L157");
         bin_sphere_kernels->kernel("populateBinSphereTouchingPairs")
             .instantiate()
             .configure(dim3(blocks_needed_for_bodies), dim3(DEME_NUM_BODIES_PER_BLOCK), 0, this_stream)
@@ -178,6 +183,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             (binID_t*)scratchPad.allocateTempVector("binIDsEachSphereTouches_sorted", CD_temp_arr_bytes);
         // hostSortByKey<binID_t, bodyID_t>(granData->binIDsEachSphereTouches, granData->sphereIDsEachBinTouches,
         //                                  *pNumBinSphereTouchPairs);
+        DEME_WEDGE_TRACE("CD cub:DEMSortByKeys L181");
         cubDEMSortByKeys<binID_t, bodyID_t>(binIDsEachSphereTouches, binIDsEachSphereTouches_sorted,
                                             sphereIDsEachBinTouches, sphereIDsEachBinTouches_sorted,
                                             *pNumBinSphereTouchPairs, this_stream, scratchPad);
@@ -192,6 +198,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
         binID_t* binIDsUnique = (binID_t*)binIDsEachSphereTouches;
         scratchPad.allocateDualStruct("numActiveBins");
         size_t* pNumActiveBins = scratchPad.getDualStructDevice("numActiveBins");
+        DEME_WEDGE_TRACE("CD cub:DEMUnique L195");
         cubDEMUnique<binID_t>(binIDsEachSphereTouches_sorted, binIDsUnique, pNumActiveBins, *pNumBinSphereTouchPairs,
                               this_stream, scratchPad);
         // Allocate space for encoding output, and run it. Note the (unsorted) binIDsEachSphereTouches and
@@ -210,6 +217,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             (spheresBinTouches_t*)scratchPad.allocateTempVector("numSpheresBinTouches", CD_temp_arr_bytes);
         // Here you don't have to toHost() again as the runlength should give the same numActiveBins as before
         pNumActiveBins = scratchPad.getDualStructDevice("numActiveBins");
+        DEME_WEDGE_TRACE("CD cub:DEMRunLengthEncode L213");
         cubDEMRunLengthEncode<binID_t, spheresBinTouches_t>(binIDsEachSphereTouches_sorted, activeBinIDs,
                                                             numSpheresBinTouches, pNumActiveBins,
                                                             *pNumBinSphereTouchPairs, this_stream, scratchPad);
@@ -226,6 +234,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
         // We find the max geo num in a bin for the purpose of adjusting bin size.
         scratchPad.allocateDualStruct("maxGeoInBin");
         spheresBinTouches_t* pMaxGeoInBin = (spheresBinTouches_t*)scratchPad.getDualStructDevice("maxGeoInBin");
+        DEME_WEDGE_TRACE("CD cub:DEMMax L229");
         cubDEMMax<spheresBinTouches_t>(numSpheresBinTouches, pMaxGeoInBin, *pNumActiveBins, this_stream, scratchPad);
         scratchPad.syncDualStructDeviceToHost("maxGeoInBin");
         // Hmm... this only works in little-endian systems... I don't use undefined behavior that often but this one...
@@ -238,6 +247,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
         CD_temp_arr_bytes = (*pNumActiveBins) * sizeof(binSphereTouchPairs_t);
         binSphereTouchPairs_t* sphereIDsLookUpTable =
             (binSphereTouchPairs_t*)scratchPad.allocateTempVector("sphereIDsLookUpTable", CD_temp_arr_bytes);
+        DEME_WEDGE_TRACE("CD cub:DEMPrefixScan L241");
         cubDEMPrefixScan<spheresBinTouches_t, binSphereTouchPairs_t>(numSpheresBinTouches, sphereIDsLookUpTable,
                                                                      *pNumActiveBins, this_stream, scratchPad);
         // std::cout << "sphereIDsLookUpTable: ";
@@ -272,6 +282,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             sandwichBNode3 = sandwichBNode2 + simParams->nTriGM;
             size_t blocks_needed_for_tri =
                 (simParams->nTriGM + DEME_NUM_TRIANGLE_PER_BLOCK - 1) / DEME_NUM_TRIANGLE_PER_BLOCK;
+            DEME_WEDGE_TRACE("CD k:makeTriangleSandwich L275");
             bin_triangle_kernels->kernel("makeTriangleSandwich")
                 .instantiate()
                 .configure(dim3(blocks_needed_for_tri), dim3(DEME_NUM_TRIANGLE_PER_BLOCK), 0, this_stream)
@@ -285,6 +296,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             binsTriangleTouches_t* numBinsTriTouches =
                 (binsTriangleTouches_t*)scratchPad.allocateTempVector("numBinsTriTouches", CD_temp_arr_bytes);
             {
+                DEME_WEDGE_TRACE("CD k:getNumberOfBinsEachTriangleTouches L288");
                 bin_triangle_kernels->kernel("getNumberOfBinsEachTriangleTouches")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_tri), dim3(DEME_NUM_TRIANGLE_PER_BLOCK), 0, this_stream)
@@ -302,6 +314,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             CD_temp_arr_bytes = (simParams->nTriGM + 1) * sizeof(binsTriangleTouchPairs_t);
             binsTriangleTouchPairs_t* numBinsTriTouchesScan =
                 (binsTriangleTouchPairs_t*)scratchPad.allocateTempVector("numBinsTriTouchesScan", CD_temp_arr_bytes);
+            DEME_WEDGE_TRACE("CD cub:DEMPrefixScan L305");
             cubDEMPrefixScan<binsTriangleTouches_t, binsTriangleTouchPairs_t>(
                 numBinsTriTouches, numBinsTriTouchesScan, simParams->nTriGM, this_stream, scratchPad);
             scratchPad.allocateDualStruct("numBinTriTouchPairs");
@@ -325,6 +338,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             bodyID_t* triIDsEachBinTouches =
                 (bodyID_t*)scratchPad.allocateTempVector("triIDsEachBinTouches", CD_temp_arr_bytes);
             {
+                DEME_WEDGE_TRACE("CD k:populateBinTriangleTouchingPairs L328");
                 bin_triangle_kernels->kernel("populateBinTriangleTouchingPairs")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_tri), dim3(DEME_NUM_TRIANGLE_PER_BLOCK), 0, this_stream)
@@ -345,6 +359,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             CD_temp_arr_bytes = *pNumBinTriTouchPairs * sizeof(binID_t);
             binID_t* binIDsEachTriTouches_sorted =
                 (binID_t*)scratchPad.allocateTempVector("binIDsEachTriTouches_sorted", CD_temp_arr_bytes);
+            DEME_WEDGE_TRACE("CD cub:DEMSortByKeys L348");
             cubDEMSortByKeys<binID_t, bodyID_t>(binIDsEachTriTouches, binIDsEachTriTouches_sorted, triIDsEachBinTouches,
                                                 triIDsEachBinTouches_sorted, *pNumBinTriTouchPairs, this_stream,
                                                 scratchPad);
@@ -353,6 +368,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             // Also, binIDsEachTriTouches is large enough for a unique scan because total sphere--bin pairs are more
             // than active bins.
             binID_t* binIDsUnique = (binID_t*)binIDsEachTriTouches;
+            DEME_WEDGE_TRACE("CD cub:DEMUnique L356");
             cubDEMUnique<binID_t>(binIDsEachTriTouches_sorted, binIDsUnique, pNumActiveBinsForTri,
                                   *pNumBinTriTouchPairs, this_stream, scratchPad);
             // Allocate space for encoding output, and run it. Note the (unsorted) binIDsEachTriTouches and
@@ -371,6 +387,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
                 (trianglesBinTouches_t*)scratchPad.allocateTempVector("numTrianglesBinTouches", CD_temp_arr_bytes);
             // Again, no need to bring numActiveBinsForTri to host again, as values not changed
             pNumActiveBinsForTri = scratchPad.getDualStructDevice("numActiveBinsForTri");
+            DEME_WEDGE_TRACE("CD cub:DEMRunLengthEncode L374");
             cubDEMRunLengthEncode<binID_t, trianglesBinTouches_t>(binIDsEachTriTouches_sorted, activeBinIDsForTri,
                                                                   numTrianglesBinTouches, pNumActiveBinsForTri,
                                                                   *pNumBinTriTouchPairs, this_stream, scratchPad);
@@ -384,6 +401,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             // We find the max tri num in a bin for the purpose of adjusting bin size
             scratchPad.allocateDualStruct("maxGeoInBin");
             trianglesBinTouches_t* pMaxGeoInBin = (trianglesBinTouches_t*)scratchPad.getDualStructDevice("maxGeoInBin");
+            DEME_WEDGE_TRACE("CD cub:DEMMax L387");
             cubDEMMax<trianglesBinTouches_t>(numTrianglesBinTouches, pMaxGeoInBin, *pNumActiveBinsForTri, this_stream,
                                              scratchPad);
             scratchPad.syncDualStructDeviceToHost("maxGeoInBin");
@@ -426,6 +444,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             CD_temp_arr_bytes = (*pNumActiveBinsForTri) * sizeof(binsTriangleTouchPairs_t);
             triIDsLookUpTable =
                 (binsTriangleTouchPairs_t*)scratchPad.allocateTempVector("triIDsLookUpTable", CD_temp_arr_bytes);
+            DEME_WEDGE_TRACE("CD cub:DEMPrefixScan L429");
             cubDEMPrefixScan<trianglesBinTouches_t, binsTriangleTouchPairs_t>(
                 numTrianglesBinTouches, triIDsLookUpTable, *pNumActiveBinsForTri, this_stream, scratchPad);
         }
@@ -456,6 +475,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
         }
 
         if (blocks_needed_for_bins_sph > 0) {
+            DEME_WEDGE_TRACE("CD k:getNumberOfSphereContactsEachBin L459");
             sphere_contact_kernels->kernel("getNumberOfSphereContactsEachBin")
                 .instantiate()
                 .configure(dim3(blocks_needed_for_bins_sph), dim3(DEME_KT_CD_NTHREADS_PER_BLOCK), 0, this_stream)
@@ -464,6 +484,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             DEME_GPU_CALL_WATCH_BETA(cudaStreamSynchronize(this_stream));
 
             if (blocks_needed_for_bins_tri > 0) {
+                DEME_WEDGE_TRACE("CD k:getNumberOfSphTriContactsEachBin L467");
                 sphTri_contact_kernels->kernel("getNumberOfSphTriContactsEachBin")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_bins_tri), dim3(DEME_KT_CD_NTHREADS_PER_BLOCK), 0, this_stream)
@@ -492,6 +513,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             CD_temp_arr_bytes = (*pNumActiveBins + 1) * sizeof(contactPairs_t);
             contactPairs_t* sphSphContactReportOffsets =
                 (contactPairs_t*)scratchPad.allocateTempVector("sphSphContactReportOffsets", CD_temp_arr_bytes);
+            DEME_WEDGE_TRACE("CD cub:DEMPrefixScan L495");
             cubDEMPrefixScan<binContactPairs_t, contactPairs_t>(numSphContactsInEachBin, sphSphContactReportOffsets,
                                                                 *pNumActiveBins, this_stream, scratchPad);
             contactPairs_t* triSphContactReportOffsets;
@@ -499,6 +521,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
                 CD_temp_arr_bytes = (*pNumActiveBinsForTri + 1) * sizeof(contactPairs_t);
                 triSphContactReportOffsets =
                     (contactPairs_t*)scratchPad.allocateTempVector("triSphContactReportOffsets", CD_temp_arr_bytes);
+                DEME_WEDGE_TRACE("CD cub:DEMPrefixScan L502");
                 cubDEMPrefixScan<binContactPairs_t, contactPairs_t>(numTriSphContactsInEachBin,
                                                                     triSphContactReportOffsets, *pNumActiveBinsForTri,
                                                                     this_stream, scratchPad);
@@ -550,6 +573,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             bodyID_t* idSphB = (granData->idGeometryB + nSphereGeoContact);
             contact_t* dType = (granData->contactType + nSphereGeoContact);
             // Then fill in those contacts
+            DEME_WEDGE_TRACE("CD k:populateSphSphContactPairsEachBin L553");
             sphere_contact_kernels->kernel("populateSphSphContactPairsEachBin")
                 .instantiate()
                 .configure(dim3(blocks_needed_for_bins_sph), dim3(DEME_KT_CD_NTHREADS_PER_BLOCK), 0, this_stream)
@@ -562,6 +586,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
                 idSphA = (granData->idGeometryA + nSphereGeoContact + nSphereSphereContact);
                 bodyID_t* idTriB = (granData->idGeometryB + nSphereGeoContact + nSphereSphereContact);
                 dType = (granData->contactType + nSphereGeoContact + nSphereSphereContact);
+                DEME_WEDGE_TRACE("CD k:populateTriSphContactsEachBin L565");
                 sphTri_contact_kernels->kernel("populateTriSphContactsEachBin")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_bins_tri), dim3(DEME_KT_CD_NTHREADS_PER_BLOCK), 0, this_stream)
@@ -609,6 +634,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             size_t blocks_needed_for_flagging =
                 (*scratchPad.numPrevContacts + DEME_MAX_THREADS_PER_BLOCK - 1) / DEME_MAX_THREADS_PER_BLOCK;
             if (blocks_needed_for_flagging > 0) {
+                DEME_WEDGE_TRACE("CD k:markBoolIf L612");
                 history_kernels->kernel("markBoolIf")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_flagging), dim3(DEME_MAX_THREADS_PER_BLOCK), 0, this_stream)
@@ -628,12 +654,15 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             contact_t* selected_types =
                 (contact_t*)scratchPad.allocateTempVector("selected_types", selected_types_bytes);
 
+            DEME_WEDGE_TRACE("CD cub:DEMSelectFlagged L631");
             cubDEMSelectFlagged<bodyID_t, notStupidBool_t>(granData->previous_idGeometryA, selected_idA, grab_flags,
                                                            scratchPad.getDualStructDevice("numPersistCnts"),
                                                            *scratchPad.numPrevContacts, this_stream, scratchPad);
+            DEME_WEDGE_TRACE("CD cub:DEMSelectFlagged L634");
             cubDEMSelectFlagged<bodyID_t, notStupidBool_t>(granData->previous_idGeometryB, selected_idB, grab_flags,
                                                            scratchPad.getDualStructDevice("numPersistCnts"),
                                                            *scratchPad.numPrevContacts, this_stream, scratchPad);
+            DEME_WEDGE_TRACE("CD cub:DEMSelectFlagged L637");
             cubDEMSelectFlagged<contact_t, notStupidBool_t>(granData->previous_contactType, selected_types, grab_flags,
                                                             scratchPad.getDualStructDevice("numPersistCnts"),
                                                             *scratchPad.numPrevContacts, this_stream, scratchPad);
@@ -666,6 +695,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             size_t blocks_needed_for_setting_1 =
                 (*pNumPersistCnts + DEME_MAX_THREADS_PER_BLOCK - 1) / DEME_MAX_THREADS_PER_BLOCK;
             if (blocks_needed_for_setting_1 > 0) {
+                DEME_WEDGE_TRACE("CD k:setArr L669");
                 history_kernels->kernel("setArr")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_setting_1), dim3(DEME_MAX_THREADS_PER_BLOCK), 0, this_stream)
@@ -688,10 +718,13 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
                 (notStupidBool_t*)scratchPad.allocateTempVector("persistency_sorted", total_persistency_bytes);
             //// TODO: But do I have to SortByKey three times?? Can I zip these value arrays together??
             // Although it is stupid, do pay attention to that it does leverage the fact that RadixSort is stable.
+            DEME_WEDGE_TRACE("CD cub:DEMSortByKeys L691");
             cubDEMSortByKeys<bodyID_t, bodyID_t>(total_idA, idA_sorted, total_idB, idB_sorted, numTotalCnts,
                                                  this_stream, scratchPad);
+            DEME_WEDGE_TRACE("CD cub:DEMSortByKeys L693");
             cubDEMSortByKeys<bodyID_t, contact_t>(total_idA, idA_sorted, total_types, contactType_sorted, numTotalCnts,
                                                   this_stream, scratchPad);
+            DEME_WEDGE_TRACE("CD cub:DEMSortByKeys L695");
             cubDEMSortByKeys<bodyID_t, notStupidBool_t>(total_idA, idA_sorted, total_persistency, persistency_sorted,
                                                         numTotalCnts, this_stream, scratchPad);
             // std::cout << "Contacts before duplication check: " << std::endl;
@@ -712,6 +745,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             size_t unique_id_bytes = simParams->nSpheresGM * sizeof(bodyID_t);
             bodyID_t* unique_idA = (bodyID_t*)scratchPad.allocateTempVector("unique_idA", unique_id_bytes);
             scratchPad.allocateDualStruct("numUniqueA");
+            DEME_WEDGE_TRACE("CD cub:DEMRunLengthEncode L715");
             cubDEMRunLengthEncode<bodyID_t, geoSphereTouches_t>(idA_sorted, unique_idA, idA_runlength,
                                                                 scratchPad.getDualStructDevice("numUniqueA"),
                                                                 numTotalCnts, this_stream, scratchPad);
@@ -720,6 +754,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             size_t scanned_runlength_bytes = (*pNumUniqueA) * sizeof(contactPairs_t);
             contactPairs_t* idA_scanned_runlength =
                 (contactPairs_t*)scratchPad.allocateTempVector("idA_scanned_runlength", scanned_runlength_bytes);
+            DEME_WEDGE_TRACE("CD cub:DEMPrefixScan L723");
             cubDEMPrefixScan<geoSphereTouches_t, contactPairs_t>(idA_runlength, idA_scanned_runlength, *pNumUniqueA,
                                                                  this_stream, scratchPad);
 
@@ -729,6 +764,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
                 (notStupidBool_t*)scratchPad.allocateTempVector("retain_flags", retain_flags_size);
             blocks_needed_for_setting_1 = (numTotalCnts + DEME_MAX_THREADS_PER_BLOCK - 1) / DEME_MAX_THREADS_PER_BLOCK;
             if (blocks_needed_for_setting_1 > 0) {
+                DEME_WEDGE_TRACE("CD k:setArr L732");
                 history_kernels->kernel("setArr")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_setting_1), dim3(DEME_MAX_THREADS_PER_BLOCK), 0, this_stream)
@@ -737,6 +773,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             }
             blocks_needed_for_flagging = (*pNumUniqueA + DEME_NUM_BODIES_PER_BLOCK - 1) / DEME_NUM_BODIES_PER_BLOCK;
             if (blocks_needed_for_flagging > 0) {
+                DEME_WEDGE_TRACE("CD k:markDuplicateContacts L740");
                 history_kernels->kernel("markDuplicateContacts")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_flagging), dim3(DEME_NUM_BODIES_PER_BLOCK), 0, this_stream)
@@ -751,6 +788,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             // Then remove redundency based on the flag array...
             // Note the contactPersistency array is managed by the current contact arr. It will also be copied over.
             scratchPad.allocateDualStruct("numRetainedCnts");
+            DEME_WEDGE_TRACE("CD cub:DEMSum L754");
             cubDEMSum<notStupidBool_t, size_t>(retain_flags, scratchPad.getDualStructDevice("numRetainedCnts"),
                                                numTotalCnts, this_stream, scratchPad);
             scratchPad.syncDualStructDeviceToHost("numRetainedCnts");
@@ -764,15 +802,19 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
                 DEME_DUAL_ARRAY_RESIZE_NOVAL(contactPersistency, *pNumRetainedCnts);
                 granData.toDevice();
             }
+            DEME_WEDGE_TRACE("CD cub:DEMSelectFlagged L767");
             cubDEMSelectFlagged<bodyID_t, notStupidBool_t>(idA_sorted, granData->idGeometryA, retain_flags,
                                                            scratchPad.getDualStructDevice("numRetainedCnts"),
                                                            numTotalCnts, this_stream, scratchPad);
+            DEME_WEDGE_TRACE("CD cub:DEMSelectFlagged L770");
             cubDEMSelectFlagged<bodyID_t, notStupidBool_t>(idB_sorted, granData->idGeometryB, retain_flags,
                                                            scratchPad.getDualStructDevice("numRetainedCnts"),
                                                            numTotalCnts, this_stream, scratchPad);
+            DEME_WEDGE_TRACE("CD cub:DEMSelectFlagged L773");
             cubDEMSelectFlagged<contact_t, notStupidBool_t>(contactType_sorted, granData->contactType, retain_flags,
                                                             scratchPad.getDualStructDevice("numRetainedCnts"),
                                                             numTotalCnts, this_stream, scratchPad);
+            DEME_WEDGE_TRACE("CD cub:DEMSelectFlagged L776");
             cubDEMSelectFlagged<notStupidBool_t, notStupidBool_t>(
                 persistency_sorted, granData->contactPersistency, retain_flags,
                 scratchPad.getDualStructDevice("numRetainedCnts"), numTotalCnts, this_stream, scratchPad);
@@ -825,8 +867,10 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
 
             //// TODO: But do I have to SortByKey two times?? Can I zip these value arrays together??
             // Although it is stupid, do pay attention to that it does leverage the fact that RadixSort is stable.
+            DEME_WEDGE_TRACE("CD cub:DEMSortByKeys L828");
             cubDEMSortByKeys<bodyID_t, bodyID_t>(granData->idGeometryA, idA_sorted, granData->idGeometryB, idB_sorted,
                                                  *scratchPad.numContacts, this_stream, scratchPad);
+            DEME_WEDGE_TRACE("CD cub:DEMSortByKeys L830");
             cubDEMSortByKeys<bodyID_t, contact_t>(granData->idGeometryA, idA_sorted, granData->contactType,
                                                   contactType_sorted, *scratchPad.numContacts, this_stream, scratchPad);
 
@@ -867,6 +911,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
         size_t unique_id_bytes = nSpheresSafe * sizeof(bodyID_t);
         bodyID_t* unique_new_idA = (bodyID_t*)scratchPad.allocateTempVector("unique_new_idA", unique_id_bytes);
         scratchPad.allocateDualStruct("numUniqueNewA");
+        DEME_WEDGE_TRACE("CD cub:DEMRunLengthEncode L870");
         cubDEMRunLengthEncode<bodyID_t, geoSphereTouches_t>(granData->idGeometryA, unique_new_idA, new_idA_runlength,
                                                             scratchPad.getDualStructDevice("numUniqueNewA"),
                                                             *scratchPad.numContacts, this_stream, scratchPad);
@@ -898,6 +943,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
                 (geoSphereTouches_t*)scratchPad.allocateTempVector("old_idA_runlength", run_length_bytes);
             bodyID_t* unique_old_idA = (bodyID_t*)scratchPad.allocateTempVector("unique_old_idA", unique_id_bytes);
             scratchPad.allocateDualStruct("numUniqueOldA");
+            DEME_WEDGE_TRACE("CD cub:DEMRunLengthEncode L901");
             cubDEMRunLengthEncode<bodyID_t, geoSphereTouches_t>(granData->previous_idGeometryA, unique_old_idA,
                                                                 old_idA_runlength,
                                                                 scratchPad.getDualStructDevice("numUniqueOldA"),
@@ -915,6 +961,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             size_t blocks_needed_for_mapping =
                 (*pNumUniqueNewA + DEME_MAX_THREADS_PER_BLOCK - 1) / DEME_MAX_THREADS_PER_BLOCK;
             if (blocks_needed_for_mapping > 0) {
+                DEME_WEDGE_TRACE("CD k:fillRunLengthArray L918");
                 history_kernels->kernel("fillRunLengthArray")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_mapping), dim3(DEME_MAX_THREADS_PER_BLOCK), 0, this_stream)
@@ -924,6 +971,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
 
             blocks_needed_for_mapping = (*pNumUniqueOldA + DEME_MAX_THREADS_PER_BLOCK - 1) / DEME_MAX_THREADS_PER_BLOCK;
             if (blocks_needed_for_mapping > 0) {
+                DEME_WEDGE_TRACE("CD k:fillRunLengthArray L927");
                 history_kernels->kernel("fillRunLengthArray")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_mapping), dim3(DEME_MAX_THREADS_PER_BLOCK), 0, this_stream)
@@ -944,8 +992,10 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
                 (contactPairs_t*)scratchPad.allocateTempVector("new_idA_scanned_runlength", scanned_runlength_bytes);
             contactPairs_t* old_idA_scanned_runlength =
                 (contactPairs_t*)scratchPad.allocateTempVector("old_idA_scanned_runlength", scanned_runlength_bytes);
+            DEME_WEDGE_TRACE("CD cub:DEMPrefixScan L947");
             cubDEMPrefixScan<geoSphereTouches_t, contactPairs_t>(new_idA_runlength_full, new_idA_scanned_runlength,
                                                                  nSpheresSafe, this_stream, scratchPad);
+            DEME_WEDGE_TRACE("CD cub:DEMPrefixScan L949");
             cubDEMPrefixScan<geoSphereTouches_t, contactPairs_t>(old_idA_runlength_full, old_idA_scanned_runlength,
                                                                  nSpheresSafe, this_stream, scratchPad);
 
@@ -958,6 +1008,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             }
             blocks_needed_for_mapping = (nSpheresSafe + DEME_NUM_BODIES_PER_BLOCK - 1) / DEME_NUM_BODIES_PER_BLOCK;
             if (blocks_needed_for_mapping > 0) {
+                DEME_WEDGE_TRACE("CD k:buildPersistentMap L961");
                 history_kernels->kernel("buildPersistentMap")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_mapping), dim3(DEME_NUM_BODIES_PER_BLOCK), 0, this_stream)
@@ -984,6 +1035,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
                 size_t blocks_needed_for_mapping =
                     (*scratchPad.numPrevContacts + DEME_MAX_THREADS_PER_BLOCK - 1) / DEME_MAX_THREADS_PER_BLOCK;
                 if (blocks_needed_for_mapping > 0) {
+                    DEME_WEDGE_TRACE("CD k:lineNumbers L987");
                     history_kernels->kernel("lineNumbers")
                         .instantiate()
                         .configure(dim3(blocks_needed_for_mapping), dim3(DEME_MAX_THREADS_PER_BLOCK), 0, this_stream)
@@ -993,10 +1045,12 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
                     contact_t* old_contactType_sorted = (contact_t*)scratchPad.allocateTempVector(
                         "old_contactType_sorted", (*scratchPad.numPrevContacts) * sizeof(contact_t));
                     // Sorted by type is how we shipped the old contact pair info
+                    DEME_WEDGE_TRACE("CD cub:DEMSortByKeys L996");
                     cubDEMSortByKeys<contact_t, contactPairs_t>(granData->previous_contactType, old_contactType_sorted,
                                                                 one_to_n, old_arr_unsort_to_sort_map,
                                                                 *scratchPad.numPrevContacts, this_stream, scratchPad);
                     // Now, we have `map from' info. But we need `map to' info.
+                    DEME_WEDGE_TRACE("CD k:convertToAndFrom L1000");
                     history_kernels->kernel("convertToAndFrom")
                         .instantiate()
                         .configure(dim3(blocks_needed_for_mapping), dim3(DEME_MAX_THREADS_PER_BLOCK), 0, this_stream)
@@ -1042,10 +1096,13 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
                     (contactPairs_t*)scratchPad.allocateTempVector("map_sorted", cnt_arr_bytes);
 
                 //// TODO: But do I have to SortByKey three times?? Can I zip these value arrays together??
+                DEME_WEDGE_TRACE("CD cub:DEMSortByKeys L1045");
                 cubDEMSortByKeys<contact_t, bodyID_t>(granData->contactType, contactType_sorted, granData->idGeometryB,
                                                       idB_sorted, *scratchPad.numContacts, this_stream, scratchPad);
+                DEME_WEDGE_TRACE("CD cub:DEMSortByKeys L1047");
                 cubDEMSortByKeys<contact_t, bodyID_t>(granData->contactType, contactType_sorted, granData->idGeometryA,
                                                       idA_sorted, *scratchPad.numContacts, this_stream, scratchPad);
+                DEME_WEDGE_TRACE("CD cub:DEMSortByKeys L1049");
                 cubDEMSortByKeys<contact_t, contactPairs_t>(granData->contactType, contactType_sorted,
                                                             granData->contactMapping, map_sorted,
                                                             *scratchPad.numContacts, this_stream, scratchPad);
@@ -1054,6 +1111,7 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
                 size_t blocks_needed_for_mapping =
                     (*scratchPad.numContacts + DEME_MAX_THREADS_PER_BLOCK - 1) / DEME_MAX_THREADS_PER_BLOCK;
                 if (blocks_needed_for_mapping > 0) {
+                    DEME_WEDGE_TRACE("CD k:rearrangeMapping L1057");
                     history_kernels->kernel("rearrangeMapping")
                         .instantiate()
                         .configure(dim3(blocks_needed_for_mapping), dim3(DEME_MAX_THREADS_PER_BLOCK), 0, this_stream)
@@ -1083,8 +1141,10 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
                 bodyID_t* idA_sorted = (bodyID_t*)scratchPad.allocateTempVector("idA_sorted", id_arr_bytes);
                 bodyID_t* idB_sorted = (bodyID_t*)scratchPad.allocateTempVector("idB_sorted", id_arr_bytes);
 
+                DEME_WEDGE_TRACE("CD cub:DEMSortByKeys L1086");
                 cubDEMSortByKeys<contact_t, bodyID_t>(granData->contactType, contactType_sorted, granData->idGeometryB,
                                                       idB_sorted, *scratchPad.numContacts, this_stream, scratchPad);
+                DEME_WEDGE_TRACE("CD cub:DEMSortByKeys L1088");
                 cubDEMSortByKeys<contact_t, bodyID_t>(granData->contactType, contactType_sorted, granData->idGeometryA,
                                                       idA_sorted, *scratchPad.numContacts, this_stream, scratchPad);
 
@@ -1170,8 +1230,10 @@ void overwritePrevContactArrays(DualStruct<DEMDataKT>& kT_data,
     //     cudaMemcpyDeviceToDevice));
     // DEME_GPU_CALL(cudaMemcpy(kT_data->previous_contactType, cType_sorted, nContacts * sizeof(contact_t),
     //                          cudaMemcpyDeviceToDevice));
+    DEME_WEDGE_TRACE("CD cub:DEMSortByKeys L1173");
     cubDEMSortByKeys<bodyID_t, bodyID_t>(idA, kT_data->previous_idGeometryA, idB, kT_data->previous_idGeometryB,
                                          nContacts, this_stream, scratchPad);
+    DEME_WEDGE_TRACE("CD cub:DEMSortByKeys L1175");
     cubDEMSortByKeys<bodyID_t, contact_t>(idA, kT_data->previous_idGeometryA, cType, kT_data->previous_contactType,
                                           nContacts, this_stream, scratchPad);
 

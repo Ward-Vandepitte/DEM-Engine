@@ -59,6 +59,7 @@ src/DEM/Models.h
 src/DEM/PyDEME.cpp
 src/DEM/Structs.h
 src/DEM/VariableTypes.h
+src/DEM/WedgeTrace.h
 src/DEM/dT.cpp
 src/DEM/dT.h
 src/DEM/kT.cpp
