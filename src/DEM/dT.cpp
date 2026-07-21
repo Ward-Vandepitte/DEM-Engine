@@ -4,10 +4,12 @@
 //	SPDX-License-Identifier: BSD-3-Clause
 
 #include <DEM/WedgeTrace.h>
+#include <cmath>
 #include <cstring>
 #include <iostream>
 #include <thread>
 #include <algorithm>
+#include <vector>
 
 #ifdef DEME_USE_CHPF
     #include <chpf.hpp>
@@ -2037,6 +2039,23 @@ inline void DEMDynamicThread::sendToTheirBuffer() {
 
     // This subroutine also includes recording the time stamp of this batch ingredient dT sent to kT
     pSchedSupport->kinematicIngredProdDateStamp = (pSchedSupport->currentStampOfDynamic).load();
+
+    if (deme::wedgeTraceOn()) {
+        const size_t nOwn = simParams->nOwnerBodies;
+        std::vector<float> src(nOwn), dst(nOwn);
+        DEME_GPU_CALL(cudaMemcpy(src.data(), granData->oriQw, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
+        DEME_GPU_CALL(
+            cudaMemcpy(dst.data(), granData->pKTOwnedBuffer_oriQ0, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
+        size_t nanSrc = 0, nanDst = 0;
+        for (size_t i = 0; i < nOwn; i++) {
+            if (!std::isfinite(src[i]))
+                nanSrc++;
+            if (!std::isfinite(dst[i]))
+                nanDst++;
+        }
+        DEME_WEDGE_TRACE("dT send nanSrcQw=%zu nanDstQw=%zu dstPtr=%p", nanSrc, nanDst,
+                         (void*)granData->pKTOwnedBuffer_oriQ0);
+    }
 }
 
 inline void DEMDynamicThread::migrateEnduringContacts() {

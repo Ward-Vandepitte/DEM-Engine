@@ -4,6 +4,7 @@
 //	SPDX-License-Identifier: BSD-3-Clause
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <iostream>
 #include <thread>
@@ -101,6 +102,17 @@ void DEMKinematicThread::calibrateParams() {
 }
 
 inline void DEMKinematicThread::unpackMyBuffer() {
+    if (deme::wedgeTraceOn()) {
+        const size_t nOwn = simParams->nOwnerBodies;
+        std::vector<float> buf(nOwn);
+        DEME_GPU_CALL(cudaMemcpy(buf.data(), oriQ0_buffer.data(), sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
+        size_t nanBuf = 0;
+        for (size_t i = 0; i < nOwn; i++) {
+            if (!std::isfinite(buf[i]))
+                nanBuf++;
+        }
+        DEME_WEDGE_TRACE("kT unpack pre nanBufQw=%zu bufPtr=%p", nanBuf, (void*)oriQ0_buffer.data());
+    }
     DEME_GPU_CALL(cudaMemcpy(granData->voxelID, voxelID_buffer.data(), simParams->nOwnerBodies * sizeof(voxelID_t),
                              cudaMemcpyDeviceToDevice));
     DEME_GPU_CALL(cudaMemcpy(granData->locX, locX_buffer.data(), simParams->nOwnerBodies * sizeof(subVoxelPos_t),
