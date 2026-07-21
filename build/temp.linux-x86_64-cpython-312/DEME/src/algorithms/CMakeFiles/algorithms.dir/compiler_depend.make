@@ -17,6 +17,7 @@ src/algorithms/CMakeFiles/algorithms.dir/DEMCubContactDetection.cu.o: /home/ward
   /home/ward/work/DEM-Engine/src/DEM/HostSideHelpers.hpp \
   /home/ward/work/DEM-Engine/src/DEM/Structs.h \
   /home/ward/work/DEM-Engine/src/DEM/VariableTypes.h \
+  /home/ward/work/DEM-Engine/src/DEM/WedgeTrace.h \
   /home/ward/work/DEM-Engine/src/algorithms/DEMCubWrappers.cu \
   /home/ward/work/DEM-Engine/src/algorithms/DEMStaticDeviceSubroutines.h \
   /home/ward/work/DEM-Engine/src/algorithms/DEMStaticDeviceUtilities.cuh \
@@ -5281,10 +5282,6 @@ src/algorithms/CMakeFiles/algorithms.dir/DEMDynamicMisc.cu.o: /home/ward/work/DE
 
 /usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__cccl/exceptions.h:
 
-/usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__functional/binary_function.h:
-
-/usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__cccl/dialect.h:
-
 /usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__utility/convert_to_integral.h:
 
 /usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__cccl/diagnostic.h:
@@ -5398,6 +5395,8 @@ src/algorithms/CMakeFiles/algorithms.dir/DEMDynamicMisc.cu.o: /home/ward/work/DE
 /usr/local/cuda-12.8/targets/x86_64-linux/include/texture_types.h:
 
 /usr/local/cuda-12.8/targets/x86_64-linux/include/cub/thread/thread_reduce.cuh:
+
+/usr/local/cuda-12.8/targets/x86_64-linux/include/cub/thread/thread_load.cuh:
 
 /usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__type_traits/is_volatile.h:
 
@@ -5747,22 +5746,6 @@ src/algorithms/CMakeFiles/algorithms.dir/DEMDynamicMisc.cu.o: /home/ward/work/DE
 
 /usr/include/x86_64-linux-gnu/bits/wordsize.h:
 
-/usr/include/c++/13/condition_variable:
-
-/usr/include/wchar.h:
-
-/usr/include/x86_64-linux-gnu/bits/stdlib-float.h:
-
-/usr/include/c++/13/bits/concept_check.h:
-
-/usr/local/cuda-12.8/targets/x86_64-linux/include/cub/iterator/arg_index_input_iterator.cuh:
-
-/usr/include/c++/13/bits/alloc_traits.h:
-
-/usr/include/c++/13/bits/algorithmfwd.h:
-
-/usr/include/x86_64-linux-gnu/bits/long-double.h:
-
 /usr/include/c++/13/backward/binders.h:
 
 /usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__cccl/ptx_isa.h:
@@ -5770,6 +5753,14 @@ src/algorithms/CMakeFiles/algorithms.dir/DEMDynamicMisc.cu.o: /home/ward/work/DE
 /usr/include/c++/13/version:
 
 /usr/include/c++/13/bits/regex.h:
+
+/usr/include/c++/13/backward/auto_ptr.h:
+
+/usr/local/cuda-12.8/targets/x86_64-linux/include/cub/device/dispatch/dispatch_unique_by_key.cuh:
+
+/usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__iterator/advance.h:
+
+/usr/include/assert.h:
 
 /usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__cuda/api_wrapper.h:
 
@@ -5863,6 +5854,22 @@ src/algorithms/CMakeFiles/algorithms.dir/DEMDynamicMisc.cu.o: /home/ward/work/DE
 
 /usr/local/cuda-12.8/targets/x86_64-linux/include/cub/device/device_reduce.cuh:
 
+/usr/include/c++/13/condition_variable:
+
+/usr/include/wchar.h:
+
+/usr/include/x86_64-linux-gnu/bits/stdlib-float.h:
+
+/usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__functional/binary_function.h:
+
+/usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__cccl/dialect.h:
+
+/home/ward/work/DEM-Engine/src/DEM/WedgeTrace.h:
+
+/usr/local/cuda-12.8/targets/x86_64-linux/include/thrust/detail/dependencies_aware_execution_policy.h:
+
+/usr/include/x86_64-linux-gnu/c++/13/bits/cxxabi_tweaks.h:
+
 /usr/include/c++/13/bits/locale_facets.h:
 
 /usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__tuple_dir/sfinae_helpers.h:
@@ -5873,17 +5880,19 @@ src/jitify/jitify.hpp:
 
 /usr/include/c++/13/tr1/beta_function.tcc:
 
-/usr/include/c++/13/backward/auto_ptr.h:
-
-/usr/local/cuda-12.8/targets/x86_64-linux/include/cub/device/dispatch/dispatch_unique_by_key.cuh:
-
-/usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__iterator/advance.h:
-
-/usr/include/assert.h:
-
 /usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__type_traits/disjunction.h:
 
 /home/ward/work/DEM-Engine/src/core/utils/CudaAllocator.hpp:
+
+/usr/include/c++/13/bits/concept_check.h:
+
+/usr/local/cuda-12.8/targets/x86_64-linux/include/cub/iterator/arg_index_input_iterator.cuh:
+
+/usr/include/c++/13/bits/alloc_traits.h:
+
+/usr/include/c++/13/bits/algorithmfwd.h:
+
+/usr/include/x86_64-linux-gnu/bits/long-double.h:
 
 /usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__type_traits/make_const_lvalue_ref.h:
 
@@ -5937,19 +5946,27 @@ src/jitify/jitify.hpp:
 
 /home/ward/work/DEM-Engine/src/core/utils/JitHelper.h:
 
-/home/ward/work/DEM-Engine/src/kernel/DEMHelperKernels.cuh:
+/usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__type_traits/type_identity.h:
 
-/usr/include/c++/13/bits/shared_ptr.h:
-
-/home/ward/work/DEM-Engine/src/core/utils/Timer.hpp:
+/usr/include/c++/13/bits/stl_iterator_base_funcs.h:
 
 /usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__type_traits/negation.h:
 
 /usr/include/asm-generic/errno-base.h:
 
-/usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__type_traits/type_identity.h:
+/usr/include/c++/13/iostream:
 
-/usr/include/c++/13/bits/stl_iterator_base_funcs.h:
+/usr/include/asm-generic/errno.h:
+
+/usr/include/c++/13/numeric:
+
+/usr/include/x86_64-linux-gnu/bits/types/struct_sched_param.h:
+
+/home/ward/work/DEM-Engine/src/kernel/DEMHelperKernels.cuh:
+
+/usr/include/c++/13/bits/shared_ptr.h:
+
+/home/ward/work/DEM-Engine/src/core/utils/Timer.hpp:
 
 /usr/local/cuda-12.8/targets/x86_64-linux/include/thrust/system/detail/errno.h:
 
@@ -5998,14 +6015,6 @@ src/core/ApiVersion.h:
 /usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__iterator/ostreambuf_iterator.h:
 
 /usr/include/c++/13/bitset:
-
-/usr/include/c++/13/iostream:
-
-/usr/include/asm-generic/errno.h:
-
-/usr/include/c++/13/numeric:
-
-/usr/include/x86_64-linux-gnu/bits/types/struct_sched_param.h:
 
 /usr/include/c++/13/fstream:
 
@@ -6114,10 +6123,6 @@ src/core/ApiVersion.h:
 /usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__type_traits/extent.h:
 
 /usr/include/x86_64-linux-gnu/bits/stdio2-decl.h:
-
-/usr/include/x86_64-linux-gnu/bits/thread-shared-types.h:
-
-/usr/include/libintl.h:
 
 /usr/local/cuda-12.8/targets/x86_64-linux/include/thrust/detail/allocator_aware_execution_policy.h:
 
@@ -6242,6 +6247,10 @@ src/core/ApiVersion.h:
 /usr/local/cuda-12.8/targets/x86_64-linux/include/cub/device/device_segmented_sort.cuh:
 
 /usr/include/c++/13/bits/functexcept.h:
+
+/usr/include/x86_64-linux-gnu/bits/thread-shared-types.h:
+
+/usr/include/libintl.h:
 
 /usr/local/cuda-12.8/targets/x86_64-linux/include/thrust/detail/functional/operators.h:
 
@@ -6601,10 +6610,6 @@ src/core/ApiVersion.h:
 
 /usr/include/x86_64-linux-gnu/c++/13/bits/ctype_base.h:
 
-/usr/local/cuda-12.8/targets/x86_64-linux/include/thrust/detail/dependencies_aware_execution_policy.h:
-
-/usr/include/x86_64-linux-gnu/c++/13/bits/cxxabi_tweaks.h:
-
 /usr/include/c++/13/bits/predefined_ops.h:
 
 /usr/include/x86_64-linux-gnu/c++/13/bits/error_constants.h:
@@ -6634,8 +6639,6 @@ src/core/ApiVersion.h:
 /usr/include/c++/13/bits/erase_if.h:
 
 /usr/include/x86_64-linux-gnu/gnu/stubs.h:
-
-/usr/local/cuda-12.8/targets/x86_64-linux/include/cub/thread/thread_load.cuh:
 
 /usr/include/x86_64-linux-gnu/sys/cdefs.h:
 

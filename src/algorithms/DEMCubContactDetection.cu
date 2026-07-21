@@ -240,6 +240,8 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
         // Hmm... this only works in little-endian systems... I don't use undefined behavior that often but this one...
         stateParams.maxSphFoundInBin = *((spheresBinTouches_t*)scratchPad.getDualStructHost("maxGeoInBin"));
         scratchPad.finishUsingDualStruct("maxGeoInBin");
+        DEME_WEDGE_TRACE("CD maxGeoInBin=%u nActiveBins=%zu", (unsigned)stateParams.maxSphFoundInBin,
+                         (size_t)(*pNumActiveBins));
 
         // Then, scan to find the offsets that are used to index into sphereIDsEachBinTouches_sorted to obtain bin-wise
         // spheres. Note binIDsEachSphereTouches_sorted can retire.
@@ -475,7 +477,8 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
         }
 
         if (blocks_needed_for_bins_sph > 0) {
-            DEME_WEDGE_TRACE("CD k:getNumberOfSphereContactsEachBin L459");
+            DEME_WEDGE_TRACE("CD k:getNumberOfSphereContactsEachBin L459 nActiveBins=%zu maxGeoInBin=%u",
+                             (size_t)(*pNumActiveBins), (unsigned)stateParams.maxSphFoundInBin);
             sphere_contact_kernels->kernel("getNumberOfSphereContactsEachBin")
                 .instantiate()
                 .configure(dim3(blocks_needed_for_bins_sph), dim3(DEME_KT_CD_NTHREADS_PER_BLOCK), 0, this_stream)
@@ -573,7 +576,8 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             bodyID_t* idSphB = (granData->idGeometryB + nSphereGeoContact);
             contact_t* dType = (granData->contactType + nSphereGeoContact);
             // Then fill in those contacts
-            DEME_WEDGE_TRACE("CD k:populateSphSphContactPairsEachBin L553");
+            DEME_WEDGE_TRACE("CD k:populateSphSphContactPairsEachBin L553 nSS=%zu nActiveBins=%zu",
+                             (size_t)nSphereSphereContact, (size_t)(*pNumActiveBins));
             sphere_contact_kernels->kernel("populateSphSphContactPairsEachBin")
                 .instantiate()
                 .configure(dim3(blocks_needed_for_bins_sph), dim3(DEME_KT_CD_NTHREADS_PER_BLOCK), 0, this_stream)

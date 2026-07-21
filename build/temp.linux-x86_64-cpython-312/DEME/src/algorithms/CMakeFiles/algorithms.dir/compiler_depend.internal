@@ -18,6 +18,7 @@ src/algorithms/CMakeFiles/algorithms.dir/DEMCubContactDetection.cu.o
  /home/ward/work/DEM-Engine/src/DEM/HostSideHelpers.hpp
  /home/ward/work/DEM-Engine/src/DEM/Structs.h
  /home/ward/work/DEM-Engine/src/DEM/VariableTypes.h
+ /home/ward/work/DEM-Engine/src/DEM/WedgeTrace.h
  /home/ward/work/DEM-Engine/src/algorithms/DEMCubWrappers.cu
  /home/ward/work/DEM-Engine/src/algorithms/DEMStaticDeviceSubroutines.h
  /home/ward/work/DEM-Engine/src/algorithms/DEMStaticDeviceUtilities.cuh
