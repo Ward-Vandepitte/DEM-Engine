@@ -1,6 +1,6 @@
 # Copyright (c) 2021, SBEL GPU Development Team
 # Copyright (c) 2021, University of Wisconsin - Madison
-# 
+#
 #	SPDX-License-Identifier: BSD-3-Clause
 
 # ---------------------------------------------------------------------------- #
@@ -26,6 +26,15 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS "Debug" "Release" "RelWithDebInfo" "MinSizeRel")
 endif()
 
+add_compile_options(-fno-lto)
+
+set(CMAKE_CXX_STANDARD 14)
+set(CMAKE_THREAD_LIBS_INIT "-lpthread")
+set(CMAKE_HAVE_THREADS_LIBRARY 1)
+set(CMAKE_USE_WIN32_THREADS_INIT 0)
+set(CMAKE_USE_PTHREADS_INIT 1)
+set(THREADS_PREFER_PTHREAD_FLAG ON)
+
 # Mark compile time (not runtime), affects how some kernel files include
 add_compile_definitions(DEME_BEING_CMAKE_COMPILED)
 
@@ -37,11 +46,17 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 include(FetchContent)
 
-include(cmake/FixNinjaColors.cmake)
-fix_ninja_colors()
-
 
 find_package(CUDAToolkit REQUIRED)
+find_package(Python COMPONENTS Interpreter Development)
+
+add_subdirectory(thirdparty/pybind11)
+
+set(CMAKE_SKIP_BUILD_RPATH FALSE)
+set(CMAKE_BUILD_WITH_INSTALL_RPATH FALSE)
+
+set(CMAKE_INSTALL_RPATH "$ENV{CONDA_PREFIX}/lib/python3.10/site-packages/lib")
+set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
 
 # Find CUB library (this might need to be done in source-level config)
 find_package(
@@ -49,12 +64,17 @@ find_package(
 	HINTS ${CUDAToolkit_ROOT}/lib64/cmake/cub
 )
 
-# Find NVIDIA's Jitify library 
+# Find NVIDIA's Jitify library
 find_path(
 	NVIDIAJitifyPath
 	NAMES jitify.hpp
 	PATHS "${CMAKE_CURRENT_LIST_DIR}/thirdparty/jitify"
 )
+
+set(NVIDIAJitifyPath "${CMAKE_CURRENT_LIST_DIR}/thirdparty/jitify")
+
+# Include pyBind11 library
+include_directories(${PYTHON_INCLUDE_DIRS})
 
 # Let the user decide if they want to use ChPF
 option(USE_CHPF "Toggle the use of ChPF for outputting" OFF)
@@ -101,6 +121,11 @@ set_property(
 	STRINGS STD_AUTODETECT STD_CXX11 STD_CXX14 STD_CXX17 STD_CXX20
 )
 
+# Defining option to build PyDEME wrapper
+
+option(PYTHON_BUILD "Sets the build process for Python wrapper around DEME" OFF)
+mark_as_advanced(PYTHON_BUILD)
+
 # Convert the standard into something CMake will understand
 if(TargetCXXStandard STREQUAL STD_CXX11)
 	set(CXXSTD_MAX 11)
@@ -142,7 +167,7 @@ add_subdirectory(src/algorithms)
 # ---------------------------------------------------------------------------- #
 
 add_library(
-	simulator_multi_gpu 
+	simulator_multi_gpu
 	STATIC
 	$<TARGET_OBJECTS:core>
 	$<TARGET_OBJECTS:DEM>
@@ -155,30 +180,43 @@ get_target_property(DEM_INTERFACE DEM INTERFACE_INCLUDE_DIRECTORIES)
 get_target_property(ALGORITHMS_INTERFACE algorithms INTERFACE_INCLUDE_DIRECTORIES)
 
 # All targets use the same include directories, so we can cheat and just export one of them
-target_include_directories(simulator_multi_gpu 
+target_include_directories(simulator_multi_gpu
 	PUBLIC ${CORE_INTERFACE}
 )
 
-# If use ChPF, inform the source
-if(USE_CHPF)
-    target_compile_definitions(simulator_multi_gpu PUBLIC DEME_USE_CHPF)
-	set(USE_CHPF_STR "ON")
+if(NOT PYTHON_BUILD)
+	# If use ChPF, inform the source
+	if(USE_CHPF)
+		target_compile_definitions(simulator_multi_gpu PUBLIC DEME_USE_CHPF)
+		set(USE_CHPF_STR "ON")
 
-	target_link_libraries(simulator_multi_gpu
-		PUBLIC CUDA::cudart
-		PUBLIC CUDA::nvrtc
-		PUBLIC CUDA::cuda_driver
-		PUBLIC ${ChPF_IMPORTED_NAME}
-		PUBLIC DEMERuntimeDataHelper
-	)
+		target_link_libraries(simulator_multi_gpu
+			PUBLIC CUDA::cudart
+			PUBLIC CUDA::nvrtc
+			PUBLIC CUDA::cuda_driver
+			PUBLIC ${ChPF_IMPORTED_NAME}
+			PUBLIC DEMERuntimeDataHelper
+		)
+	else()
+		set(USE_CHPF_STR "OFF")
+
+		target_link_libraries(simulator_multi_gpu
+			PUBLIC CUDA::cudart
+			PUBLIC CUDA::nvrtc
+			PUBLIC CUDA::cuda_driver
+			PUBLIC DEMERuntimeDataHelper
+		)
+	endif()
 else()
+	# py version does not use ChPF
 	set(USE_CHPF_STR "OFF")
-
+	
 	target_link_libraries(simulator_multi_gpu
 		PUBLIC CUDA::cudart
 		PUBLIC CUDA::nvrtc
 		PUBLIC CUDA::cuda_driver
-		PUBLIC DEMERuntimeDataHelper
+		PUBLIC DEMERuntimeDataHelper_python
+		PUBLIC ${PYTHON_LIBRARIES}
 	)
 endif()
 
@@ -200,28 +238,40 @@ set_target_properties(simulator_multi_gpu
 )
 
 # ---------------------------------------------------------------------------- #
-# Export and Install The Generated Targets 
+# Export and Install The Generated Targets
 # ---------------------------------------------------------------------------- #
 
 set(config_directory ${CMAKE_INSTALL_LIBDIR}/cmake/DEME)
 
-# Install the library, creating an export target for it as well 
-install(
-	TARGETS simulator_multi_gpu DEMERuntimeDataHelper
-	EXPORT DEMETargets
-	LIBRARY
-		DESTINATION ${CMAKE_INSTALL_LIBDIR}
-)
+
+# Install the library, creating an export target for it as well
+if(NOT PYTHON_BUILD)
+	install(
+		TARGETS simulator_multi_gpu DEMERuntimeDataHelper
+		EXPORT DEMETargets
+		LIBRARY
+			DESTINATION ${CMAKE_INSTALL_LIBDIR}
+	)
+else()
+	install(
+		TARGETS simulator_multi_gpu DEMERuntimeDataHelper_python
+		EXPORT DEMETargets
+		LIBRARY
+			DESTINATION ${CMAKE_INSTALL_LIBDIR}
+	)
+endif()
 
 install(CODE "message(\"Removing build-tree libraries from installation target...\")")
 install(CODE "file(REMOVE \"$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/libDEMERuntimeDataHelper.so\")")
 
-install(
-	TARGETS DEMERuntimeDataHelper_install
-	EXPORT DEMETargets
-	LIBRARY
-		DESTINATION ${CMAKE_INSTALL_LIBDIR}
+if(NOT PYTHON_BUILD)
+	install(
+		TARGETS DEMERuntimeDataHelper_install
+		EXPORT DEMETargets
+		LIBRARY
+			DESTINATION ${CMAKE_INSTALL_LIBDIR}
 	)
+endif()
 
 # Export the generated library target
 export(EXPORT DEMETargets
@@ -229,16 +279,16 @@ export(EXPORT DEMETargets
 	NAMESPACE DEME::
 )
 
-# Set the install location for the exported target file 
+# Set the install location for the exported target file
 install(
 	EXPORT DEMETargets
-	DESTINATION 
+	DESTINATION
 		${config_directory}
 	NAMESPACE DEME::
 )
 
 
-# These macros aid in the generation of the installable config files 
+# These macros aid in the generation of the installable config files
 
 
 # Generate the **Build Tree** version of DEMEConfig.cmake from the base file

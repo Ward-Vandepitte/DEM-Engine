@@ -18,6 +18,7 @@
 #include "../core/utils/ThreadManager.h"
 #include "../core/utils/GpuManager.h"
 #include "../core/utils/DEMEPaths.h"
+#include "../core/utils/JitHelper.h"
 #include "Defines.h"
 #include "Structs.h"
 #include "BdrsAndObjs.h"
@@ -170,7 +171,7 @@ class DEMSolver {
     /// Returns a shared_ptr to the force model in use.
     std::shared_ptr<DEMForceModel> ReadContactForceModel(const std::string& filename);
     /// Get the current force model.
-    std::shared_ptr<DEMForceModel> GetContactForceModel() { return m_force_model; }
+    std::shared_ptr<DEMForceModel> GetContactForceModel() { return m_force_model[DEFAULT_FORCE_MODEL_NAME]; }
 
     /// Instruct the solver if contact pair arrays should be sorted (based on the types of contacts) before usage.
     void SetSortContactPairs(bool use_sort) { should_sort_contacts = use_sort; }
@@ -959,8 +960,9 @@ class DEMSolver {
         SetOwnerWildcardValue(ownerID, name, std::vector<float>(n, val));
     }
 
-    /// Modify the owner wildcard's values of all entities in family N
+    /// Modify the owner wildcard's values of all entities in family N.
     void SetFamilyOwnerWildcardValue(unsigned int N, const std::string& name, const std::vector<float>& vals);
+    /// Modify the owner wildcard's values of all entities in family N.
     void SetFamilyOwnerWildcardValue(unsigned int N, const std::string& name, float val) {
         SetFamilyOwnerWildcardValue(N, name, std::vector<float>(1, val));
     }
@@ -1070,7 +1072,7 @@ class DEMSolver {
             collect_force_in_force_kernel = flag;
     }
 
-    /// Add an (analytical or clump-represented) external object to the simulation system.
+    /// Add an analytical object to the simulation system.
     std::shared_ptr<DEMExternObj> AddExternalObject();
     /// @brief Add an analytical plane to the simulation.
     /// @param pos A point on the plane.
@@ -1089,7 +1091,7 @@ class DEMSolver {
         return AddBCPlane(make_float3(pos[0], pos[1], pos[2]), make_float3(normal[0], normal[1], normal[2]), material);
     }
 
-    /// Remove host-side cached vectors (so you can re-define them, and then re-initialize system)
+    /// Remove host-side cached vectors (so you can re-define them, and then re-initialize system).
     void ClearCache();
 
     /// Write the current status of clumps to a file
@@ -1262,11 +1264,11 @@ class DEMSolver {
     /// Equivalent to calling DoDynamics with the time step size as the argument.
     void DoStepDynamics() { DoDynamics(m_ts_size); }
 
-    /// @brief Transferthe cached sim params to the workers. Used for sim environment modification after system
+    /// @brief Transfer the cached sim params to the workers. Used for sim environment modification after system
     /// initialization.
     void UpdateSimParams();
 
-    /// @brief TTransfer newly loaded clumps to the GPU-side in mid-simulation.
+    /// @brief Transfer newly loaded clumps to the GPU-side in mid-simulation.
     void UpdateClumps();
 
     /// @brief Update the time step size. Used after system initialization.
@@ -1556,8 +1558,7 @@ class DEMSolver {
     TIME_INTEGRATOR m_integrator = TIME_INTEGRATOR::EXTENDED_TAYLOR;
 
     // The force model which will be used
-    std::shared_ptr<DEMForceModel> m_force_model =
-        std::make_shared<DEMForceModel>(std::move(DEMForceModel(FORCE_MODEL::HERTZIAN)));
+    std::unordered_map<std::string, std::shared_ptr<DEMForceModel>> m_force_model;
 
     // Strategy for auto-adapting time steps size
     ADAPT_TS_TYPE adapt_ts_type = ADAPT_TS_TYPE::NONE;

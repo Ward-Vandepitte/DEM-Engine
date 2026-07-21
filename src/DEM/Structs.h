@@ -54,6 +54,7 @@ const std::string OUTPUT_FILE_ANGVEL_Y_COL_NAME = std::string("w_y");
 const std::string OUTPUT_FILE_ANGVEL_Z_COL_NAME = std::string("w_z");
 const std::string OUTPUT_FILE_CLUMP_TYPE_NAME = std::string("clump_type");
 const std::filesystem::path USER_SCRIPT_PATH = DEMERuntimeDataHelper::data_path / "kernel" / "DEMUserScripts";
+const std::string DEFAULT_FORCE_MODEL_NAME = std::string("DEM_Contact");
 // Column names for contact pair output file
 const std::string OUTPUT_FILE_OWNER_1_NAME = std::string("A");
 const std::string OUTPUT_FILE_OWNER_2_NAME = std::string("B");
@@ -227,8 +228,8 @@ struct kTStateParams {
 
     // float maxVel_buffer; // buffer for the current max vel sent by dT
     DualStruct<float> maxVel = DualStruct<float>(0.f);  // kT's own storage of max vel
-    DualStruct<float> ts_buffer;                        // buffer for the current ts size sent by dT
-    DualStruct<float> ts;                               // kT's own storage of ts size
+    DualStruct<double> ts_buffer;                       // buffer for the current ts size sent by dT
+    DualStruct<double> ts;                              // kT's own storage of ts size
     DualStruct<unsigned int> maxDrift_buffer;           // buffer for max dT future drift steps
     DualStruct<unsigned int> maxDrift;                  // kT's own storage for max future drift
 };
@@ -583,6 +584,12 @@ class DEMClumpTemplate {
     std::vector<std::shared_ptr<DEMMaterial>> materials;
     unsigned int nComp = 0;  // Number of components
 
+    float GetMass() { return mass; }
+    std::vector<float> GetMOI() {
+        std::vector<float> res = {MOI.x, MOI.y, MOI.z};
+        return res;
+    }
+
     /// Set mass.
     void SetMass(float mass) { this->mass = mass; }
     /// Set MOI (in principal frame).
@@ -731,6 +738,7 @@ class DEMClumpBatch : public DEMInitializer {
     std::vector<float3> angVel;
     std::vector<float3> xyz;
     std::vector<float4> oriQ;
+
     // Existing contact/contact wildcard info. If it is a new simulation, they should be empty; but if it is a restarted
     // one, it can have some existing contacts/wildcards. Note that all of them are "SS" type of contact. The contact
     // pair IDs are relative to this batch (starting from 0, up to num of this batch - 1, that is).
@@ -758,6 +766,7 @@ class DEMClumpBatch : public DEMInitializer {
         assertLength(input.size(), "SetTypes");
         types = input;
     }
+
     void SetTypes(const std::shared_ptr<DEMClumpTemplate>& input) {
         SetTypes(std::vector<std::shared_ptr<DEMClumpTemplate>>(nClumps, input));
     }

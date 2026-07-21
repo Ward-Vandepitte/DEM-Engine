@@ -5,8 +5,10 @@
 
 #include <filesystem>
 #include <cstring>
+#include <iostream>
 
 #include "DEMEPaths.h"
+#include <core/utils/JitHelper.h>
 
 namespace deme {
 
@@ -15,12 +17,12 @@ namespace deme {
 // -----------------------------------------------------------------------------
 
 // Set the path to the DEME data directory (ATTENTION: not thread safe)
-void SetDEMEDataPath(const std::string& path) {
-    DEME_data_path = path;
+void SetDEMEDataPath() {
+    DEME_data_path = DEMERuntimeDataHelper::data_path / "data";
 }
 
 // Obtain the current path to the DEME data directory (thread safe)
-const std::filesystem::path& GetDEMEDataPath() {
+std::filesystem::path& GetDEMEDataPath() {
     return DEME_data_path;
 }
 
@@ -28,6 +30,16 @@ const std::filesystem::path& GetDEMEDataPath() {
 // DEME data directory (thread safe)
 std::string GetDEMEDataFile(const std::string& filename) {
     return (DEME_data_path / filename).string();
+}
+
+// Set the path to the DEME data kernel directory
+void SetDEMEKernelPath() {
+    JitHelper::KERNEL_DIR = DEMERuntimeDataHelper::data_path / "kernel";
+}
+
+// Set the path to the DEME include directory
+void SetDEMEIncludePath() {
+    JitHelper::KERNEL_INCLUDE_DIR = DEMERuntimeDataHelper::include_path;
 }
 
 }  // namespace deme

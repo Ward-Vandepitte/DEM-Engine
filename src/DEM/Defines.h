@@ -237,7 +237,7 @@ struct DEMSimParams {
     float3 userBoxMin;
     float3 userBoxMax;
     // Time step size
-    float h;
+    double h;
     // Time elappsed since start of simulation
     double timeElapsed = 0;
     // Sphere radii/geometry thickness inflation amount (for safer contact detection)
@@ -336,7 +336,7 @@ struct DEMDataDT {
     // pointer to remote buffer where kinematic thread stores work-order data provided by the dynamic thread
     unsigned int* pKTOwnedBuffer_maxDrift = nullptr;
     float* pKTOwnedBuffer_absVel = nullptr;
-    float* pKTOwnedBuffer_ts = nullptr;
+    double* pKTOwnedBuffer_ts = nullptr;
     voxelID_t* pKTOwnedBuffer_voxelID = nullptr;
     subVoxelPos_t* pKTOwnedBuffer_locX = nullptr;
     subVoxelPos_t* pKTOwnedBuffer_locY = nullptr;

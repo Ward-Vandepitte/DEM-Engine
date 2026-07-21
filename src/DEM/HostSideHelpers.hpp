@@ -18,6 +18,7 @@
 #include <regex>
 #include <fstream>
 #include <filesystem>
+#include <unordered_map>
 #include <random>
 #include <thread>
 #include <future>

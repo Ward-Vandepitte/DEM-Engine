@@ -1,9 +1,34 @@
 # Copyright (c) 2021, SBEL GPU Development Team
 # Copyright (c) 2021, University of Wisconsin - Madison
-# 
+#
 #	SPDX-License-Identifier: BSD-3-Clause
 
 message(STATUS "==== Configuring Core Components ====")
+
+# --------------------------------------------------------- #
+# Runtime data path helper library
+# --------------------------------------------------------- #
+
+if(PYTHON_BUILD)
+
+	add_library(DEMERuntimeDataHelper_python STATIC)
+	configure_file(utils/RuntimeData.cpp.in utils/RuntimeDataPython.cpp)
+
+	target_sources(DEMERuntimeDataHelper_python
+	PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/utils/RuntimeData.h> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/core/utils/RuntimeData.h>
+	PRIVATE "${CMAKE_BINARY_DIR}/src/core/utils/RuntimeDataPython.cpp")
+
+	target_include_directories(
+		DEMERuntimeDataHelper_python
+		PUBLIC $<BUILD_INTERFACE:${ProjectIncludeSource}> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+	)
+
+	set_target_properties(
+		DEMERuntimeDataHelper_python PROPERTIES
+		POSITION_INDEPENDENT_CODE True
+		CXX_STANDARD "${CXXSTD_SUPPORTED}")
+
+endif()
 
 set (core_message "[core]")
 message(STATUS "${core_message} Generating API version header...")
@@ -13,8 +38,10 @@ configure_file(
 	@ONLY
 )
 
+## If a python package, build the library as STATIC, expecting the value
+## to be overwritten by __init__.py
 
-message(STATUS "${core_message} Extracting NVIDIA Jitify header...") 
+message(STATUS "${core_message} Extracting NVIDIA Jitify header...")
 configure_file(
 	${NVIDIAJitifyPath}/jitify.hpp
 	${CMAKE_BINARY_DIR}/src/jitify/jitify.hpp
@@ -23,23 +50,30 @@ configure_file(
 
 add_library(core OBJECT)
 
-
 target_include_directories(
 	core
 	PUBLIC $<BUILD_INTERFACE:${ProjectIncludeSource}> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 	PUBLIC $<BUILD_INTERFACE:${ProjectIncludeGenerated}> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 
-
-if(USE_CHPF)
-	target_link_libraries(
-		core
-		PUBLIC CUB::CUB
-		INTERFACE ${ChPF_IMPORTED_NAME}
-	)
+if(NOT PYTHON_BUILD)
+	if(USE_CHPF)
+		target_link_libraries(
+			core
+			PUBLIC CUB::CUB
+			INTERFACE ${ChPF_IMPORTED_NAME}
+		)
+	else()
+		target_link_libraries(
+			core
+			PUBLIC CUB::CUB
+		)
+	endif()
 else()
+	# No need ChPF for python
 	target_link_libraries(
 		core
+		PUBLIC DEMERuntimeDataHelper_python
 		PUBLIC CUB::CUB
 	)
 endif()
@@ -75,7 +109,7 @@ target_sources(
 )
 
 set_target_properties(
-	core PROPERTIES 
+	core PROPERTIES
 	POSITION_INDEPENDENT_CODE True
 	CXX_STANDARD ${CXXSTD_SUPPORTED}
 	PUBLIC_HEADER "${core_headers}"
@@ -85,28 +119,28 @@ set_target_properties(
 install(
 	DIRECTORY ${ProjectIncludeSource}/core
 		DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
-		FILES_MATCHING 
+		FILES_MATCHING
 			PATTERN "*.h"
 			PATTERN "*.hpp"
 )
 
-# Install Generated Headers 
+# Install Generated Headers
 install(
-	FILES 
+	FILES
 		"${CMAKE_BINARY_DIR}/src/core/ApiVersion.h"
 	DESTINATION
 		${CMAKE_INSTALL_INCLUDEDIR}/core
 )
 
-# Install Third-party Headers 
+# Install Third-party Headers
 install(
 	FILES 
 		"${NVIDIAJitifyPath}/jitify.hpp"
-	DESTINATION 
+	DESTINATION
 		${CMAKE_INSTALL_INCLUDEDIR}/jitify
 )
 
-
+if(NOT PYTHON_BUILD)
 # --------------------------------------------------------- #
 # Runtime data path helper library 
 # --------------------------------------------------------- #
@@ -201,4 +235,6 @@ set_target_properties(
 
 # Make sure this target is generated **AFTER** the build-tree version 
 add_dependencies(DEMERuntimeDataHelper_install DEMERuntimeDataHelper)
+
+endif()
 

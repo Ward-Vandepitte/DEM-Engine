@@ -340,6 +340,7 @@ class DEMTracker {
     /// @param offset The offset to this owner (where to start querying). If first entity, input 0.
     /// @return Number of force pairs.
     size_t GetContactForces(std::vector<float3>& points, std::vector<float3>& forces, size_t offset = 0);
+    std::vector<std::vector<std::vector<float>>> GetContactForces(size_t offset = 0);
 
     /// @brief Get all contact forces that concern all objects tracked by this tracker, as a vector.
     /// @details Every force pair will be queried using this function, instead of a reduced total force that this object
@@ -349,6 +350,7 @@ class DEMTracker {
     /// @param forces The force in XYZ as float3 vector. The force in global frame.
     /// @return Number of force pairs.
     size_t GetContactForcesForAll(std::vector<float3>& points, std::vector<float3>& forces);
+    std::vector<std::vector<std::vector<float>>> GetContactForcesForAll();
 
     /// @brief Get all contact forces and global torques that concern this track object, as a vector.
     /// @details Every force pair will be queried using this function, instead of a reduced total force that this object
@@ -366,6 +368,7 @@ class DEMTracker {
                                            std::vector<float3>& forces,
                                            std::vector<float3>& torques,
                                            size_t offset = 0);
+    std::vector<std::vector<std::vector<float>>> GetContactForcesAndGlobalTorque(size_t offset = 0);
 
     /// @brief Get all contact forces and global torques that concern all objects tracked by this tracker, as a vector.
     /// @details Every force pair will be queried using this function, instead of a reduced total force that this object
@@ -383,6 +386,7 @@ class DEMTracker {
     size_t GetContactForcesAndGlobalTorqueForAll(std::vector<float3>& points,
                                                  std::vector<float3>& forces,
                                                  std::vector<float3>& torques);
+    std::vector<std::vector<std::vector<float>>> GetContactForcesAndGlobalTorqueForAll();
 
     /// @brief Get all contact forces and local torques that concern this track object, as a vector.
     /// @details Every force pair will be queried using this function, instead of a reduced total force that this object
@@ -400,6 +404,7 @@ class DEMTracker {
                                           std::vector<float3>& forces,
                                           std::vector<float3>& torques,
                                           size_t offset = 0);
+    std::vector<std::vector<std::vector<float>>> GetContactForcesAndLocalTorque(size_t offset = 0);
 
     /// @brief Get all contact forces and local torques that concern all objects tracked by this tracker, as a vector.
     /// @details Every force pair will be queried using this function, instead of a reduced total force that this object
@@ -417,8 +422,10 @@ class DEMTracker {
     size_t GetContactForcesAndLocalTorqueForAll(std::vector<float3>& points,
                                                 std::vector<float3>& forces,
                                                 std::vector<float3>& torques);
+    std::vector<std::vector<std::vector<float>>> GetContactForcesAndLocalTorqueForAll();
 };
 
+// class DEMForceModel : public std::enable_shared_from_this<DEMForceModel> {
 class DEMForceModel {
   protected:
     // Those material property names that the user must set. This is non-empty usually when the user uses our on-shelf
@@ -428,7 +435,7 @@ class DEMForceModel {
     // materials. An example is friction coeff. Young's modulus on the other hand, is not pair-wise.
     std::set<std::string> m_pairwise_mat_props;
     // Custom or on-shelf
-    FORCE_MODEL type;
+    FORCE_MODEL type = FORCE_MODEL::CUSTOM;
     // The model
     std::string m_force_model = " ";
     // Mainly for device util functions this model might need.
@@ -446,7 +453,8 @@ class DEMForceModel {
   public:
     friend class DEMSolver;
 
-    DEMForceModel(FORCE_MODEL model_type = FORCE_MODEL::CUSTOM) { SetForceModelType(model_type); }
+    DEMForceModel(FORCE_MODEL model_type) { SetForceModelType(model_type); }
+    DEMForceModel() {}
     ~DEMForceModel() {}
 
     /// Set the contact force model type.

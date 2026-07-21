@@ -71,6 +71,10 @@ DEMSolver::DEMSolver(unsigned int nGPUs) {
     // Make friends
     dT->kT = kT.get();
     kT->dT = dT.get();
+
+    // Specify force model
+    m_force_model[DEFAULT_FORCE_MODEL_NAME] =
+        std::make_shared<DEMForceModel>(std::move(DEMForceModel(FORCE_MODEL::HERTZIAN)));
 }
 
 DEMSolver::DEMSolver(std::vector<int> device_ids) {
@@ -124,6 +128,10 @@ DEMSolver::DEMSolver(std::vector<int> device_ids) {
     // Make friends
     dT->kT = kT.get();
     kT->dT = dT.get();
+
+    // Specify force model
+    m_force_model[DEFAULT_FORCE_MODEL_NAME] =
+        std::make_shared<DEMForceModel>(std::move(DEMForceModel(FORCE_MODEL::HERTZIAN)));
 }
 
 DEMSolver::~DEMSolver() {
@@ -904,32 +912,36 @@ void DEMSolver::InstructBoxDomainDimension(const std::pair<float, float>& x,
 }
 
 std::shared_ptr<DEMForceModel> DEMSolver::DefineContactForceModel(const std::string& model) {
-    DEMForceModel force_model;  // Custom
+    DEMForceModel force_model(FORCE_MODEL::CUSTOM);  // Custom
     force_model.DefineCustomModel(model);
-    m_force_model = std::make_shared<DEMForceModel>(std::move(force_model));
-    return m_force_model;
+    m_force_model[DEFAULT_FORCE_MODEL_NAME] = std::make_shared<DEMForceModel>(std::move(force_model));
+
+    return m_force_model[DEFAULT_FORCE_MODEL_NAME];
 }
 
 std::shared_ptr<DEMForceModel> DEMSolver::ReadContactForceModel(const std::string& filename) {
-    DEMForceModel force_model;  // Custom
+    DEMForceModel force_model(FORCE_MODEL::CUSTOM);  // Custom
     std::filesystem::path sourcefile = USER_SCRIPT_PATH / filename;
     if (force_model.ReadCustomModelFile(std::filesystem::path(filename))) {
         // If not in that folder, then maybe the user meant an absolute path
         if (force_model.ReadCustomModelFile(sourcefile))
             DEME_ERROR("The force model file %s is not found.", filename.c_str());
     }
-    m_force_model = std::make_shared<DEMForceModel>(std::move(force_model));
-    return m_force_model;
+    m_force_model[DEFAULT_FORCE_MODEL_NAME] = std::make_shared<DEMForceModel>(std::move(force_model));
+
+    return m_force_model[DEFAULT_FORCE_MODEL_NAME];
 }
 
 std::shared_ptr<DEMForceModel> DEMSolver::UseFrictionalHertzianModel() {
-    m_force_model->SetForceModelType(FORCE_MODEL::HERTZIAN);
-    return m_force_model;
+    m_force_model[DEFAULT_FORCE_MODEL_NAME]->SetForceModelType(FORCE_MODEL::HERTZIAN);
+
+    return m_force_model[DEFAULT_FORCE_MODEL_NAME];
 }
 
 std::shared_ptr<DEMForceModel> DEMSolver::UseFrictionlessHertzianModel() {
-    m_force_model->SetForceModelType(FORCE_MODEL::HERTZIAN_FRICTIONLESS);
-    return m_force_model;
+    m_force_model[DEFAULT_FORCE_MODEL_NAME]->SetForceModelType(FORCE_MODEL::HERTZIAN_FRICTIONLESS);
+
+    return m_force_model[DEFAULT_FORCE_MODEL_NAME];
 }
 
 void DEMSolver::ChangeFamilyWhen(unsigned int ID_from, unsigned int ID_to, const std::string& condition) {
@@ -1615,15 +1627,15 @@ void DEMSolver::SetFamilyOwnerWildcardValue(unsigned int N, const std::string& n
 }
 
 void DEMSolver::SetContactWildcards(const std::set<std::string>& wildcards) {
-    m_force_model->SetPerContactWildcards(wildcards);
+    m_force_model[DEFAULT_FORCE_MODEL_NAME]->SetPerContactWildcards(wildcards);
 }
 
 void DEMSolver::SetOwnerWildcards(const std::set<std::string>& wildcards) {
-    m_force_model->SetPerOwnerWildcards(wildcards);
+    m_force_model[DEFAULT_FORCE_MODEL_NAME]->SetPerOwnerWildcards(wildcards);
 }
 
 void DEMSolver::SetGeometryWildcards(const std::set<std::string>& wildcards) {
-    m_force_model->SetPerGeometryWildcards(wildcards);
+    m_force_model[DEFAULT_FORCE_MODEL_NAME]->SetPerGeometryWildcards(wildcards);
 }
 
 void DEMSolver::DisableFamilyOutput(unsigned int ID) {
@@ -1967,6 +1979,7 @@ std::shared_ptr<DEMMeshConnected> DEMSolver::AddWavefrontMeshObject(const std::s
     if (!flag) {
         DEME_ERROR("Failed to load in mesh file %s.", filename.c_str());
     }
+
     mesh.SetMaterial(mat);
     return AddWavefrontMeshObject(mesh);
 }

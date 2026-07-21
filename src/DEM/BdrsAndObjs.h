@@ -95,6 +95,12 @@ class DEMExternObj : public DEMInitializer {
     // Obj's MOI (huge by default)
     float3 MOI = make_float3(1e6);
 
+    float GetMass() { return mass; }
+    std::vector<float> GetMOI() {
+        std::vector<float> res = {MOI.x, MOI.y, MOI.z};
+        return res;
+    }
+
     union DEMAnalEntParams {
         DEMPlateParams_t plate;
         DEMPlaneParams_t plane;
@@ -194,8 +200,7 @@ class DEMExternObj : public DEMInitializer {
     void AddZCylinder(const std::vector<float>& pos,
                       const float rad,
                       const std::shared_ptr<DEMMaterial>& material,
-                      const objNormal_t normal = ENTITY_NORMAL_INWARD) {  // ENTITY_NORMAL_INWARD is 0, and objNormal_t
-                                                                          // is an integer (for Shlok)
+                      const objNormal_t normal = ENTITY_NORMAL_INWARD) {
         assertThreeElements(pos, "AddZCylinder", "pos");
         AddZCylinder(make_float3(pos[0], pos[1], pos[2]), rad, material, normal);
     }
@@ -273,7 +278,39 @@ class DEMMeshConnected : public DEMInitializer {
     std::vector<std::vector<float>> GetCoordsVerticesAsVectorOfVectors();
 
     std::vector<float3>& GetCoordsNormals() { return m_normals; }
+
+    // std::vector<std::vector<float>>& GetCoordsNormalsPython() {
+    //     std::vector<std::vector<float>> return_vec;
+
+    //     for (int i = 0; i < m_normals.size(); i++) {
+    //         std::vector<float> tmp;
+    //         tmp.push_back(m_normals[i].x);
+    //         tmp.push_back(m_normals[i].y);
+    //         tmp.push_back(m_normals[i].z);
+
+    //         return_vec.push_back(tmp);
+    //     }
+
+    //     return return_vec;
+    // }
+
     std::vector<float3>& GetCoordsUV() { return m_UV; }
+
+    // std::vector<std::vector<float>>& GetCoordsUVPython() {
+    //     std::vector<std::vector<float>> return_vec;
+
+    //     for (int i = 0; i < m_UV.size(); i++) {
+    //         std::vector<float> tmp;
+    //         tmp.push_back(m_UV[i].x);
+    //         tmp.push_back(m_UV[i].y);
+    //         tmp.push_back(m_UV[i].z);
+
+    //         return_vec.push_back(tmp);
+    //     }
+
+    //     return return_vec;
+    // }
+
     std::vector<float3>& GetCoordsColors() { return m_colors; }
 
     /// @brief Get the vertices number of all the triangles of this mesh.
@@ -284,8 +321,50 @@ class DEMMeshConnected : public DEMInitializer {
     std::vector<std::vector<int>> GetIndicesVertexesAsVectorOfVectors();
 
     std::vector<int3>& GetIndicesNormals() { return m_face_n_indices; }
+
+    // std::vector<std::vector<int>>& GetIndicesNormalsPython() {
+    //     std::vector<std::vector<int>> return_vec;
+    //     for (int i = 0; i < m_face_n_indices.size(); i++) {
+    //         std::vector<int> tmp;
+
+    //         tmp.push_back(m_face_n_indices[i].x);
+    //         tmp.push_back(m_face_n_indices[i].y);
+    //         tmp.push_back(m_face_n_indices[i].z);
+    //     }
+
+    //     return return_vec;
+    // }
+
     std::vector<int3>& GetIndicesUV() { return m_face_uv_indices; }
+
+    // std::vector<std::vector<int>>& GetIndicesUVPython() {
+    //     std::vector<std::vector<int>> return_vec;
+    //     for (int i = 0; i < m_face_uv_indices.size(); i++) {
+    //         std::vector<int> tmp;
+
+    //         tmp.push_back(m_face_uv_indices[i].x);
+    //         tmp.push_back(m_face_uv_indices[i].y);
+    //         tmp.push_back(m_face_uv_indices[i].z);
+    //     }
+
+    //     return return_vec;
+    // }
+
     std::vector<int3>& GetIndicesColors() { return m_face_col_indices; }
+
+    // std::vector<std::vector<int>>& GetIndicesColorsPython() {
+    //     std::vector<std::vector<int>> return_vec;
+
+    //     for (int i = 0; i < m_face_col_indices.size(); i++) {
+    //         std::vector<int> tmp;
+
+    //         tmp.push_back(m_face_col_indices[i].x);
+    //         tmp.push_back(m_face_col_indices[i].y);
+    //         tmp.push_back(m_face_col_indices[i].z);
+    //     }
+
+    //     return return_vec;
+    // }
 
     // Material types for each mesh facet
     std::vector<std::shared_ptr<DEMMaterial>> materials;
@@ -309,6 +388,12 @@ class DEMMeshConnected : public DEMInitializer {
     float mass = 1.f;
     // Mesh's MOI
     float3 MOI = make_float3(1.f);
+
+    float GetMass() { return mass; }
+    std::vector<float> GetMOI() {
+        std::vector<float> res = {MOI.x, MOI.y, MOI.z};
+        return res;
+    }
 
     std::string filename;  ///< file string if loading an obj file
 

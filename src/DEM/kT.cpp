@@ -117,7 +117,7 @@ inline void DEMKinematicThread::unpackMyBuffer() {
     DEME_GPU_CALL(cudaMemcpy(granData->marginSize, absVel_buffer.data(), simParams->nOwnerBodies * sizeof(float),
                              cudaMemcpyDeviceToDevice));
 
-    DEME_GPU_CALL(cudaMemcpy(&(stateParams.ts), &(stateParams.ts_buffer), sizeof(float), cudaMemcpyDeviceToDevice));
+    DEME_GPU_CALL(cudaMemcpy(&(stateParams.ts), &(stateParams.ts_buffer), sizeof(double), cudaMemcpyDeviceToDevice));
     DEME_GPU_CALL(cudaMemcpy(&(stateParams.maxDrift), &(stateParams.maxDrift_buffer), sizeof(unsigned int),
                              cudaMemcpyDeviceToDevice));
 
@@ -169,6 +169,10 @@ inline void DEMKinematicThread::unpackMyBuffer() {
     }
 
     DEME_DEBUG_PRINTF("kT received a velocity update: %.6g", *(stateParams.maxVel));
+    DEME_DEBUG_PRINTF("kT received roughly %zu bytes in clump states transfer",
+                      (size_t)simParams->nOwnerBodies * sizeof(voxelID_t) +
+                          simParams->nOwnerBodies * sizeof(subVoxelPos_t) * 3 +
+                          simParams->nOwnerBodies * sizeof(oriQ_t) * 4 + simParams->nOwnerBodies * sizeof(float));
     // DEME_DEBUG_PRINTF("A margin of thickness %.6g is added", simParams->beta);
 
     // Family number is a typical changable quantity on-the-fly. If this flag is on, kT received changes from dT.
@@ -179,6 +183,7 @@ inline void DEMKinematicThread::unpackMyBuffer() {
 
     // If dT received a mesh deformation request from user, then it is now passed to kT
     if (solverFlags.willMeshDeform) {
+        DEME_DEBUG_PRINTF("kT is unpacking a triangle soup update...");
         DEME_GPU_CALL(cudaMemcpy(granData->relPosNode1, relPosNode1_buffer.data(), simParams->nTriGM * sizeof(float3),
                                  cudaMemcpyDeviceToDevice));
         DEME_GPU_CALL(cudaMemcpy(granData->relPosNode2, relPosNode2_buffer.data(), simParams->nTriGM * sizeof(float3),
@@ -187,6 +192,8 @@ inline void DEMKinematicThread::unpackMyBuffer() {
                                  cudaMemcpyDeviceToDevice));
         // dT won't be sending if kT is loading, so it is safe
         solverFlags.willMeshDeform = false;
+        DEME_DEBUG_PRINTF("kT received roughly %zu in this triangle soup update",
+                          simParams->nTriGM * sizeof(float3) * 3);
     }
 }
 

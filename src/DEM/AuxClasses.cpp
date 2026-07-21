@@ -557,12 +557,54 @@ size_t DEMTracker::GetContactForces(std::vector<float3>& points, std::vector<flo
     forces.clear();
     return sys->GetOwnerContactForces({obj->ownerID + (bodyID_t)offset}, points, forces);
 }
+std::vector<std::vector<std::vector<float>>> DEMTracker::GetContactForces(size_t offset) {
+    std::vector<float3> float3_points, float3_forces;
+    std::vector<std::vector<float>> points, forces;
+    size_t nPairs = GetContactForces(float3_points, float3_forces, offset);
+
+    points.resize(nPairs);
+    forces.resize(nPairs);
+    for (size_t i = 0; i < nPairs; i++) {
+        std::vector<float> float_point = {float3_points[i].x, float3_points[i].y, float3_points[i].z};
+        std::vector<float> float_force = {float3_forces[i].x, float3_forces[i].y, float3_forces[i].z};
+        points[i] = float_point;
+        forces[i] = float_force;
+    }
+
+    std::vector<std::vector<std::vector<float>>> return_vec;
+
+    return_vec.push_back(points);
+    return_vec.push_back(forces);
+
+    return return_vec;
+}
 
 size_t DEMTracker::GetContactForcesForAll(std::vector<float3>& points, std::vector<float3>& forces) {
     assertThereIsForcePairs("GetContactForcesForAll");
     points.clear();
     forces.clear();
     return sys->GetOwnerContactForces(GetOwnerIDs(), points, forces);
+}
+std::vector<std::vector<std::vector<float>>> DEMTracker::GetContactForcesForAll() {
+    std::vector<float3> float3_points, float3_forces;
+    std::vector<std::vector<float>> points, forces;
+    size_t nPairs = GetContactForcesForAll(float3_points, float3_forces);
+
+    points.resize(nPairs);
+    forces.resize(nPairs);
+    for (size_t i = 0; i < nPairs; i++) {
+        std::vector<float> float_point = {float3_points[i].x, float3_points[i].y, float3_points[i].z};
+        std::vector<float> float_force = {float3_forces[i].x, float3_forces[i].y, float3_forces[i].z};
+        points[i] = float_point;
+        forces[i] = float_force;
+    }
+
+    std::vector<std::vector<std::vector<float>>> return_vec;
+
+    return_vec.push_back(points);
+    return_vec.push_back(forces);
+
+    return return_vec;
 }
 
 size_t DEMTracker::GetContactForcesAndLocalTorque(std::vector<float3>& points,
@@ -576,6 +618,31 @@ size_t DEMTracker::GetContactForcesAndLocalTorque(std::vector<float3>& points,
     torques.clear();
     return sys->GetOwnerContactForces({obj->ownerID + (bodyID_t)offset}, points, forces, torques, true);
 }
+std::vector<std::vector<std::vector<float>>> DEMTracker::GetContactForcesAndLocalTorque(size_t offset) {
+    std::vector<float3> float3_points, float3_forces, float3_torques;
+    std::vector<std::vector<float>> points, forces, torques;
+    size_t nPairs = GetContactForcesAndLocalTorque(float3_points, float3_forces, float3_torques, offset);
+
+    points.resize(nPairs);
+    forces.resize(nPairs);
+    torques.resize(nPairs);
+    for (size_t i = 0; i < nPairs; i++) {
+        std::vector<float> float_point = {float3_points[i].x, float3_points[i].y, float3_points[i].z};
+        std::vector<float> float_force = {float3_forces[i].x, float3_forces[i].y, float3_forces[i].z};
+        std::vector<float> float_torque = {float3_torques[i].x, float3_torques[i].y, float3_torques[i].z};
+        points[i] = float_point;
+        forces[i] = float_force;
+        torques[i] = float_torque;
+    }
+
+    std::vector<std::vector<std::vector<float>>> return_vec;
+
+    return_vec.push_back(points);
+    return_vec.push_back(forces);
+    return_vec.push_back(torques);
+
+    return return_vec;
+}
 
 size_t DEMTracker::GetContactForcesAndLocalTorqueForAll(std::vector<float3>& points,
                                                         std::vector<float3>& forces,
@@ -585,6 +652,31 @@ size_t DEMTracker::GetContactForcesAndLocalTorqueForAll(std::vector<float3>& poi
     forces.clear();
     torques.clear();
     return sys->GetOwnerContactForces(GetOwnerIDs(), points, forces, torques, true);
+}
+std::vector<std::vector<std::vector<float>>> DEMTracker::GetContactForcesAndGlobalTorqueForAll() {
+    std::vector<float3> float3_points, float3_forces, float3_torques;
+    std::vector<std::vector<float>> points, forces, torques;
+    size_t nPairs = GetContactForcesAndLocalTorqueForAll(float3_points, float3_forces, float3_torques);
+
+    points.resize(nPairs);
+    forces.resize(nPairs);
+    torques.resize(nPairs);
+    for (size_t i = 0; i < nPairs; i++) {
+        std::vector<float> float_point = {float3_points[i].x, float3_points[i].y, float3_points[i].z};
+        std::vector<float> float_force = {float3_forces[i].x, float3_forces[i].y, float3_forces[i].z};
+        std::vector<float> float_torque = {float3_torques[i].x, float3_torques[i].y, float3_torques[i].z};
+        points[i] = float_point;
+        forces[i] = float_force;
+        torques[i] = float_torque;
+    }
+
+    std::vector<std::vector<std::vector<float>>> return_vec;
+
+    return_vec.push_back(points);
+    return_vec.push_back(forces);
+    return_vec.push_back(torques);
+
+    return return_vec;
 }
 
 size_t DEMTracker::GetContactForcesAndGlobalTorque(std::vector<float3>& points,
@@ -598,6 +690,31 @@ size_t DEMTracker::GetContactForcesAndGlobalTorque(std::vector<float3>& points,
     torques.clear();
     return sys->GetOwnerContactForces({obj->ownerID + (bodyID_t)offset}, points, forces, torques, false);
 }
+std::vector<std::vector<std::vector<float>>> DEMTracker::GetContactForcesAndGlobalTorque(size_t offset) {
+    std::vector<float3> float3_points, float3_forces, float3_torques;
+    std::vector<std::vector<float>> points, forces, torques;
+    size_t nPairs = GetContactForcesAndGlobalTorque(float3_points, float3_forces, float3_torques, offset);
+
+    points.resize(nPairs);
+    forces.resize(nPairs);
+    torques.resize(nPairs);
+    for (size_t i = 0; i < nPairs; i++) {
+        std::vector<float> float_point = {float3_points[i].x, float3_points[i].y, float3_points[i].z};
+        std::vector<float> float_force = {float3_forces[i].x, float3_forces[i].y, float3_forces[i].z};
+        std::vector<float> float_torque = {float3_torques[i].x, float3_torques[i].y, float3_torques[i].z};
+        points[i] = float_point;
+        forces[i] = float_force;
+        torques[i] = float_torque;
+    }
+
+    std::vector<std::vector<std::vector<float>>> return_vec;
+
+    return_vec.push_back(points);
+    return_vec.push_back(forces);
+    return_vec.push_back(torques);
+
+    return return_vec;
+}
 
 size_t DEMTracker::GetContactForcesAndGlobalTorqueForAll(std::vector<float3>& points,
                                                          std::vector<float3>& forces,
@@ -607,6 +724,31 @@ size_t DEMTracker::GetContactForcesAndGlobalTorqueForAll(std::vector<float3>& po
     forces.clear();
     torques.clear();
     return sys->GetOwnerContactForces(GetOwnerIDs(), points, forces, torques, false);
+}
+std::vector<std::vector<std::vector<float>>> DEMTracker::GetContactForcesAndLocalTorqueForAll() {
+    std::vector<float3> float3_points, float3_forces, float3_torques;
+    std::vector<std::vector<float>> points, forces, torques;
+    size_t nPairs = GetContactForcesAndGlobalTorqueForAll(float3_points, float3_forces, float3_torques);
+
+    points.resize(nPairs);
+    forces.resize(nPairs);
+    torques.resize(nPairs);
+    for (size_t i = 0; i < nPairs; i++) {
+        std::vector<float> float_point = {float3_points[i].x, float3_points[i].y, float3_points[i].z};
+        std::vector<float> float_force = {float3_forces[i].x, float3_forces[i].y, float3_forces[i].z};
+        std::vector<float> float_torque = {float3_torques[i].x, float3_torques[i].y, float3_torques[i].z};
+        points[i] = float_point;
+        forces[i] = float_force;
+        torques[i] = float_torque;
+    }
+
+    std::vector<std::vector<std::vector<float>>> return_vec;
+
+    return_vec.push_back(points);
+    return_vec.push_back(forces);
+    return_vec.push_back(torques);
+
+    return return_vec;
 }
 
 void DEMTracker::AddAcc(float3 acc, size_t offset) {
