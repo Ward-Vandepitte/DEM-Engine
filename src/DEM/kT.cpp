@@ -3,9 +3,11 @@
 //
 //	SPDX-License-Identifier: BSD-3-Clause
 
+#include <algorithm>
 #include <cstring>
 #include <iostream>
 #include <thread>
+#include <vector>
 
 #include <core/ApiVersion.h>
 #include <core/utils/JitHelper.h>
@@ -167,6 +169,15 @@ inline void DEMKinematicThread::unpackMyBuffer() {
             .configure(dim3(blocks_needed), dim3(DEME_MAX_THREADS_PER_BLOCK), 0, streamInfo.stream)
             .launch(&simParams, &granData, (size_t)(simParams->nOwnerBodies));
         DEME_GPU_CALL(cudaStreamSynchronize(streamInfo.stream));
+    }
+
+    if (deme::wedgeTraceOn()) {
+        std::vector<float> wedge_margins(simParams->nOwnerBodies);
+        DEME_GPU_CALL(cudaMemcpy(wedge_margins.data(), granData->marginSize,
+                                 sizeof(float) * simParams->nOwnerBodies, cudaMemcpyDeviceToHost));
+        float wedge_max_margin = *std::max_element(wedge_margins.begin(), wedge_margins.end());
+        DEME_WEDGE_TRACE("kT unpack absvMax=%.6g postConvertMaxMargin=%.6g fixed=%d", *(stateParams.maxVel),
+                         wedge_max_margin, (int)solverFlags.isExpandFactorFixed);
     }
 
     DEME_DEBUG_PRINTF("kT received a velocity update: %.6g", *(stateParams.maxVel));

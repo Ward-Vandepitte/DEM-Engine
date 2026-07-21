@@ -4,6 +4,8 @@
 //	SPDX-License-Identifier: BSD-3-Clause
 
 #include <DEM/WedgeTrace.h>
+#include <algorithm>
+#include <vector>
 #include <cub/cub.cuh>
 // #include <thrust/sort.h>
 #include <kernel/DEMHelperKernels.cuh>
@@ -73,6 +75,14 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
     stateParams.maxSphFoundInBin = 0;
     stateParams.maxTriFoundInBin = 0;
     stateParams.avgCntsPerSphere = 0;
+
+    if (deme::wedgeTraceOn()) {
+        std::vector<float> wedge_margins(simParams->nOwnerBodies);
+        DEME_GPU_CALL(cudaMemcpy(wedge_margins.data(), granData->marginSize,
+                                 sizeof(float) * simParams->nOwnerBodies, cudaMemcpyDeviceToHost));
+        float wedge_max_margin = *std::max_element(wedge_margins.begin(), wedge_margins.end());
+        DEME_WEDGE_TRACE("CD entry maxMargin=%.6g binSize=%.6g", wedge_max_margin, simParams->binSize);
+    }
 
     // total bytes needed for temp arrays in contact detection
     size_t CD_temp_arr_bytes = 0;

@@ -207,6 +207,38 @@ src/algorithms/CMakeFiles/algorithms.dir/DEMCubContactDetection.cu.o : /home/war
     /usr/include/c++/13/ctime \
     /usr/include/c++/13/bits/parse_numbers.h \
     /usr/include/c++/13/cstdio \
+    /usr/include/c++/13/algorithm \
+    /usr/include/c++/13/bits/stl_algo.h \
+    /usr/include/c++/13/bits/algorithmfwd.h \
+    /usr/include/c++/13/bits/stl_heap.h \
+    /usr/include/c++/13/bits/uniform_int_dist.h \
+    /usr/include/c++/13/bits/stl_tempbuf.h \
+    /usr/include/c++/13/bits/stl_construct.h \
+    /usr/include/c++/13/pstl/glue_algorithm_defs.h \
+    /usr/include/c++/13/pstl/execution_defs.h \
+    /usr/include/c++/13/vector \
+    /usr/include/c++/13/bits/allocator.h \
+    /usr/include/x86_64-linux-gnu/c++/13/bits/c++allocator.h \
+    /usr/include/c++/13/bits/new_allocator.h \
+    /usr/include/c++/13/bits/memoryfwd.h \
+    /usr/include/c++/13/bits/stl_uninitialized.h \
+    /usr/include/c++/13/ext/alloc_traits.h \
+    /usr/include/c++/13/bits/alloc_traits.h \
+    /usr/include/c++/13/bits/stl_vector.h \
+    /usr/include/c++/13/bits/stl_bvector.h \
+    /usr/include/c++/13/bits/functional_hash.h \
+    /usr/include/c++/13/bits/hash_bytes.h \
+    /usr/include/c++/13/bits/refwrap.h \
+    /usr/include/c++/13/bits/invoke.h \
+    /usr/include/c++/13/bits/stl_function.h \
+    /usr/include/c++/13/backward/binders.h \
+    /usr/include/c++/13/bits/range_access.h \
+    /usr/include/c++/13/bits/vector.tcc \
+    /usr/include/c++/13/bits/memory_resource.h \
+    /usr/include/c++/13/cstddef \
+    /usr/include/c++/13/bits/uses_allocator.h \
+    /usr/include/c++/13/bits/uses_allocator_args.h \
+    /usr/include/c++/13/tuple \
     /usr/local/cuda-12.8/targets/x86_64-linux/include/cub/cub.cuh \
     /usr/local/cuda-12.8/targets/x86_64-linux/include/cub/config.cuh \
     /usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/__cccl_config \
@@ -257,7 +289,6 @@ src/algorithms/CMakeFiles/algorithms.dir/DEMCubContactDetection.cu.o : /home/war
     /usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/cstddef \
     /usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/detail/libcxx/include/cstddef \
     /usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__cuda/cstddef_prelude.h \
-    /usr/include/c++/13/cstddef \
     /usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__type_traits/enable_if.h \
     /usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__type_traits/is_integral.h \
     /usr/local/cuda-12.8/targets/x86_64-linux/include/cuda/std/__type_traits/remove_cv.h \
@@ -370,7 +401,6 @@ src/algorithms/CMakeFiles/algorithms.dir/DEMCubContactDetection.cu.o : /home/war
     /usr/include/c++/13/bits/stream_iterator.h \
     /usr/include/c++/13/iosfwd \
     /usr/include/c++/13/bits/stringfwd.h \
-    /usr/include/c++/13/bits/memoryfwd.h \
     /usr/include/c++/13/bits/postypes.h \
     /usr/include/c++/13/cwchar \
     /usr/include/wchar.h \
@@ -402,23 +432,10 @@ src/algorithms/CMakeFiles/algorithms.dir/DEMCubContactDetection.cu.o : /home/war
     /usr/include/c++/13/bits/locale_classes.h \
     /usr/include/c++/13/string \
     /usr/include/c++/13/bits/char_traits.h \
-    /usr/include/c++/13/bits/allocator.h \
-    /usr/include/x86_64-linux-gnu/c++/13/bits/c++allocator.h \
-    /usr/include/c++/13/bits/new_allocator.h \
     /usr/include/c++/13/bits/ostream_insert.h \
     /usr/include/c++/13/bits/cxxabi_forced.h \
-    /usr/include/c++/13/bits/stl_function.h \
-    /usr/include/c++/13/backward/binders.h \
-    /usr/include/c++/13/bits/refwrap.h \
-    /usr/include/c++/13/bits/invoke.h \
-    /usr/include/c++/13/bits/range_access.h \
     /usr/include/c++/13/bits/basic_string.h \
-    /usr/include/c++/13/ext/alloc_traits.h \
-    /usr/include/c++/13/bits/alloc_traits.h \
-    /usr/include/c++/13/bits/stl_construct.h \
     /usr/include/c++/13/string_view \
-    /usr/include/c++/13/bits/functional_hash.h \
-    /usr/include/c++/13/bits/hash_bytes.h \
     /usr/include/c++/13/bits/string_view.tcc \
     /usr/include/c++/13/ext/string_conversions.h \
     /usr/include/c++/13/cerrno \
@@ -431,10 +448,6 @@ src/algorithms/CMakeFiles/algorithms.dir/DEMCubContactDetection.cu.o : /home/war
     /usr/include/x86_64-linux-gnu/bits/types/error_t.h \
     /usr/include/c++/13/bits/charconv.h \
     /usr/include/c++/13/bits/basic_string.tcc \
-    /usr/include/c++/13/bits/memory_resource.h \
-    /usr/include/c++/13/bits/uses_allocator.h \
-    /usr/include/c++/13/bits/uses_allocator_args.h \
-    /usr/include/c++/13/tuple \
     /usr/include/c++/13/bits/locale_classes.tcc \
     /usr/include/c++/13/system_error \
     /usr/include/x86_64-linux-gnu/c++/13/bits/error_constants.h \
@@ -746,8 +759,6 @@ src/algorithms/CMakeFiles/algorithms.dir/DEMCubContactDetection.cu.o : /home/war
     /usr/local/cuda-12.8/targets/x86_64-linux/include/cub/detail/nvtx.cuh \
     /usr/local/cuda-12.8/targets/x86_64-linux/include/cub/detail/nvtx3.hpp \
     /usr/include/c++/13/memory \
-    /usr/include/c++/13/bits/stl_tempbuf.h \
-    /usr/include/c++/13/bits/stl_uninitialized.h \
     /usr/include/c++/13/bits/stl_raw_storage_iter.h \
     /usr/include/c++/13/bits/align.h \
     /usr/include/c++/13/bits/unique_ptr.h \
@@ -761,7 +772,6 @@ src/algorithms/CMakeFiles/algorithms.dir/DEMCubContactDetection.cu.o : /home/war
     /usr/include/c++/13/bits/atomic_lockfree_defines.h \
     /usr/include/c++/13/backward/auto_ptr.h \
     /usr/include/c++/13/pstl/glue_memory_defs.h \
-    /usr/include/c++/13/pstl/execution_defs.h \
     /usr/local/cuda-12.8/targets/x86_64-linux/include/nvtx3/nvToolsExt.h \
     /usr/local/cuda-12.8/targets/x86_64-linux/include/nvtx3/nvtxDetail/nvtxLinkOnce.h \
     /usr/local/cuda-12.8/targets/x86_64-linux/include/nvtx3/nvtxDetail/nvtxTypes.h \
@@ -832,14 +842,6 @@ src/algorithms/CMakeFiles/algorithms.dir/DEMCubContactDetection.cu.o : /home/war
     /usr/include/c++/13/bits/hashtable_policy.h \
     /usr/include/c++/13/bits/node_handle.h \
     /usr/include/c++/13/bits/erase_if.h \
-    /usr/include/c++/13/vector \
-    /usr/include/c++/13/bits/stl_vector.h \
-    /usr/include/c++/13/bits/stl_bvector.h \
-    /usr/include/c++/13/bits/vector.tcc \
-    /usr/include/c++/13/bits/stl_algo.h \
-    /usr/include/c++/13/bits/algorithmfwd.h \
-    /usr/include/c++/13/bits/stl_heap.h \
-    /usr/include/c++/13/bits/uniform_int_dist.h \
     /usr/local/cuda-12.8/targets/x86_64-linux/include/thrust/detail/functional.inl \
     /usr/local/cuda-12.8/targets/x86_64-linux/include/thrust/detail/functional/operators.h \
     /usr/local/cuda-12.8/targets/x86_64-linux/include/thrust/detail/type_traits/is_commutative.h \
@@ -986,8 +988,6 @@ src/algorithms/CMakeFiles/algorithms.dir/DEMCubContactDetection.cu.o : /home/war
     /home/ward/work/DEM-Engine/src/kernel/DEMHelperKernels.cuh \
     /home/ward/work/DEM-Engine/src/kernel/CUDAMathHelpers.cuh \
     /home/ward/work/DEM-Engine/src/kernel/../DEM/Defines.h \
-    /usr/include/c++/13/algorithm \
-    /usr/include/c++/13/pstl/glue_algorithm_defs.h \
     /home/ward/work/DEM-Engine/src/kernel/../DEM/VariableTypes.h \
     /home/ward/work/DEM-Engine/src/algorithms/DEMStaticDeviceSubroutines.h \
     /home/ward/work/DEM-Engine/src/DEM/Defines.h \
