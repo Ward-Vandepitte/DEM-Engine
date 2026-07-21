@@ -10,6 +10,7 @@
 #include <core/ApiVersion.h>
 #include <core/utils/JitHelper.h>
 #include <DEM/kT.h>
+#include <DEM/WedgeTrace.h>
 #include "dT.h"
 #include "HostSideHelpers.hpp"
 #include "Defines.h"
@@ -248,6 +249,7 @@ void DEMKinematicThread::workerThread() {
         while (!pSchedSupport->dynamicDone) {
             // Before producing something, a new work order should be in place. Wait on it.
             if (!pSchedSupport->kinematicOwned_Cons2ProdBuffer_isFresh) {
+                DEME_WEDGE_TRACE("kT WAIT_ORDER enter");
                 timers.GetTimer("Wait for dT update").start();
                 pSchedSupport->schedulingStats.nTimesKinematicHeldBack++;
                 std::unique_lock<std::mutex> lock(pSchedSupport->kinematicCanProceed);
@@ -259,6 +261,7 @@ void DEMKinematicThread::workerThread() {
                     pSchedSupport->cv_KinematicCanProceed.wait(lock);
                 }
                 timers.GetTimer("Wait for dT update").stop();
+                DEME_WEDGE_TRACE("kT WAIT_ORDER exit reset=%d", (int)kTShouldReset);
 
                 // In the case where this weak-up call is at the destructor (dT has been executing without notifying the
                 // end of user calls, aka running DoDynamics), we don't have to do CD one more time, just break
@@ -286,6 +289,9 @@ void DEMKinematicThread::workerThread() {
 
             // kT's main task, contact detection.
             // For auto-adjusting bin size, this part of code is encapsuled in an accumulative timer.
+            static unsigned long wedge_cd_n = 0;
+            ++wedge_cd_n;
+            DEME_WEDGE_TRACE("kT CD_ENTER %lu", wedge_cd_n);
             CDAccumTimer.Begin();
             contactDetection(bin_sphere_kernels, bin_triangle_kernels, sphere_contact_kernels, sphTri_contact_kernels,
                              history_kernels, granData, simParams, solverFlags, verbosity, idGeometryA, idGeometryB,
@@ -293,6 +299,7 @@ void DEMKinematicThread::workerThread() {
                              contactPersistency, contactMapping, streamInfo.stream, solverScratchSpace, timers,
                              stateParams);
             CDAccumTimer.End();
+            DEME_WEDGE_TRACE("kT CD_EXIT %lu", wedge_cd_n);
 
             timers.GetTimer("Send to dT buffer").start();
             {
@@ -308,6 +315,7 @@ void DEMKinematicThread::workerThread() {
 
             // Signal the dynamic that it has fresh produce
             pSchedSupport->cv_DynamicCanProceed.notify_all();
+            DEME_WEDGE_TRACE("kT SENT %lu maxDrift=%u", wedge_cd_n, *(stateParams.maxDrift));
 
             // std::cout << "kT host mem usage: " << pretty_format_bytes(estimateHostMemUsage()) << std::endl;
             // std::cout << "kT device mem usage: " << pretty_format_bytes(estimateDeviceMemUsage()) << std::endl;

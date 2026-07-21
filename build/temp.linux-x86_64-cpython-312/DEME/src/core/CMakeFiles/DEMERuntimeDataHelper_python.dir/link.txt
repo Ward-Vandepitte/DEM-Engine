@@ -1,0 +1,2 @@
+/usr/bin/ar qc libDEMERuntimeDataHelper_python.a CMakeFiles/DEMERuntimeDataHelper_python.dir/utils/RuntimeDataPython.cpp.o
+/usr/bin/ranlib libDEMERuntimeDataHelper_python.a

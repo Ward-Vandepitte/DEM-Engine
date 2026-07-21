@@ -3,6 +3,7 @@
 //
 //	SPDX-License-Identifier: BSD-3-Clause
 
+#include <DEM/WedgeTrace.h>
 #include <cstring>
 #include <iostream>
 #include <thread>
@@ -2313,6 +2314,7 @@ inline void DEMDynamicThread::ifProduceFreshThenUseItAndSendNewOrder() {
             sendToTheirBuffer();
         }
         pSchedSupport->kinematicOwned_Cons2ProdBuffer_isFresh = true;
+        DEME_WEDGE_TRACE("dT CONSUME+ORDER");
         pSchedSupport->schedulingStats.nKinematicUpdates++;
         accumStepUpdater.AddUpdate();
 
@@ -2385,10 +2387,12 @@ void DEMDynamicThread::workerThread() {
             // Then dT will wait for kT to finish one initial run
             {
                 std::unique_lock<std::mutex> lock(pSchedSupport->dynamicCanProceed);
+                DEME_WEDGE_TRACE("dT WAIT_INIT enter");
                 while (!pSchedSupport->dynamicOwned_Prod2ConsBuffer_isFresh) {
                     // loop to avoid spurious wakeups
                     pSchedSupport->cv_DynamicCanProceed.wait(lock);
                 }
+                DEME_WEDGE_TRACE("dT WAIT_INIT exit");
             }
 
             // We unpack it only when it is a `dry-run', meaning the user just wants to update this system, without
@@ -2415,10 +2419,12 @@ void DEMDynamicThread::workerThread() {
                 timers.GetTimer("Wait for kT update").start();
                 // Wait for a signal from kT to indicate that kT has caught up
                 std::unique_lock<std::mutex> lock(pSchedSupport->dynamicCanProceed);
+                DEME_WEDGE_TRACE("dT WAIT_FRESH enter");
                 while (!pSchedSupport->dynamicOwned_Prod2ConsBuffer_isFresh) {
                     // Loop to avoid spurious wakeups
                     pSchedSupport->cv_DynamicCanProceed.wait(lock);
                 }
+                DEME_WEDGE_TRACE("dT WAIT_FRESH exit");
                 pSchedSupport->schedulingStats.nTimesDynamicHeldBack++;
                 // If dT waits, it is penalized, since waiting means double-wait, very bad.
                 if (solverFlags.autoUpdateFreq)
