@@ -5,6 +5,7 @@
 
 #include <DEM/WedgeTrace.h>
 #include <algorithm>
+#include <cmath>
 #include <vector>
 #include <cub/cub.cuh>
 // #include <thrust/sort.h>
@@ -82,6 +83,29 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
                                  sizeof(float) * simParams->nOwnerBodies, cudaMemcpyDeviceToHost));
         float wedge_max_margin = *std::max_element(wedge_margins.begin(), wedge_margins.end());
         DEME_WEDGE_TRACE("CD entry maxMargin=%.6g binSize=%.6g", wedge_max_margin, simParams->binSize);
+        // Owner-state integrity: NaN quats (full-grid bin-range via NaN comparisons), denormalized
+        // quats (torn-copy detector), out-of-range voxelIDs.
+        const size_t nOwn = simParams->nOwnerBodies;
+        std::vector<float> qw(nOwn), qx(nOwn), qy(nOwn), qz(nOwn);
+        std::vector<voxelID_t> vox(nOwn);
+        DEME_GPU_CALL(cudaMemcpy(qw.data(), granData->oriQw, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
+        DEME_GPU_CALL(cudaMemcpy(qx.data(), granData->oriQx, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
+        DEME_GPU_CALL(cudaMemcpy(qy.data(), granData->oriQy, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
+        DEME_GPU_CALL(cudaMemcpy(qz.data(), granData->oriQz, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
+        DEME_GPU_CALL(cudaMemcpy(vox.data(), granData->voxelID, sizeof(voxelID_t) * nOwn, cudaMemcpyDeviceToHost));
+        size_t nanQ = 0, badNormQ = 0;
+        voxelID_t voxMax = 0;
+        for (size_t i = 0; i < nOwn; i++) {
+            const float n2 = qw[i] * qw[i] + qx[i] * qx[i] + qy[i] * qy[i] + qz[i] * qz[i];
+            if (!std::isfinite(n2)) {
+                nanQ++;
+            } else if (n2 < 0.9f || n2 > 1.1f) {
+                badNormQ++;
+            }
+            voxMax = (vox[i] > voxMax) ? vox[i] : voxMax;
+        }
+        DEME_WEDGE_TRACE("CD entry nanQuat=%zu badNormQuat=%zu voxMax=%llu", nanQ, badNormQ,
+                         (unsigned long long)voxMax);
     }
 
     // total bytes needed for temp arrays in contact detection
@@ -168,7 +192,8 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
         bodyID_t* sphereIDsEachBinTouches =
             (bodyID_t*)scratchPad.allocateTempVector("sphereIDsEachBinTouches", CD_temp_arr_bytes);
         // This kernel is also responsible of figuring out sphere--analytical geometry pairs
-        DEME_WEDGE_TRACE("CD k:populateBinSphereTouchingPairs L157");
+        DEME_WEDGE_TRACE("CD k:populateBinSphereTouchingPairs L157 nBinSphPairs=%zu",
+                         (size_t)(*pNumBinSphereTouchPairs));
         bin_sphere_kernels->kernel("populateBinSphereTouchingPairs")
             .instantiate()
             .configure(dim3(blocks_needed_for_bodies), dim3(DEME_NUM_BODIES_PER_BLOCK), 0, this_stream)
