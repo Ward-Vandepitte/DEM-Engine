@@ -56,6 +56,17 @@ __global__ void getNumberOfBinsEachSphereTouches(deme::DEMSimParams* simParams,
                 double myBinZ = myPosXYZ.z / simParams->binSize;
                 // How many bins my radius spans (with fractions)?
                 double myRadiusSpan = myRadius / simParams->binSize;
+                // A non-finite position or span would make every clamp comparison below false,
+                // silently claiming the ENTIRE bin grid for this sphere and turning the CD sweep
+                // into an all-pairs workload that presents as a GPU-pegged livelock (issue #71).
+                // Error out loudly instead, like the errOutBinSphNum check does.
+                if (!isfinite(myBinX) || !isfinite(myBinY) || !isfinite(myBinZ) || !isfinite(myRadiusSpan)) {
+                    DEME_ABORT_KERNEL(
+                        "Sphere %u has a non-finite position or contact margin (bin coords %f, %f, %f, radius span "
+                        "%f).\nThe simulation has likely diverged or owner state is corrupt (NaN orientation "
+                        "quaternion is a common cause).\n",
+                        sphereID, myBinX, myBinY, myBinZ, myRadiusSpan);
+                }
                 // printf("myRadius: %f\n", myRadiusSpan);
                 // Now, figure out how many bins I touch in each direction
                 numX = ((myBinX + myRadiusSpan < (double)simParams->nbX) ? (unsigned int)(myBinX + myRadiusSpan)
