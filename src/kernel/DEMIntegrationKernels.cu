@@ -152,20 +152,37 @@ inline __device__ void integrateVelPos(deme::bodyID_t ownerID,
                                granData->vZ[ownerID], granData->omgBarX[ownerID], granData->omgBarY[ownerID],
                                granData->omgBarZ[ownerID], ownerID, family_code, (float)t);
 
+        // Cundall local (non-viscous) damping, ported from GeoTaichi's cundall_damp1st
+        // (EngineKernel.py:29-33): rescales the just-computed velocity INCREMENT by
+        // (1 - damp*sgn(v_update*old_v)) before it is added to the persisted velocity,
+        // so the damped value -- not just this step's position update -- is what next
+        // step's old_v reads. Must run HERE, before the granData-> writes below: doing
+        // it later, at the per-scheme velocity substitution site further down this
+        // function, would only affect this step's local v/omgBar, never the persisted
+        // state (#1716 Phase B N3, found CRITICAL in review). The six damping keys
+        // below expand to nothing at damp=0 (frozen in Python,
+        // DEMSolver::equipLocalDamping), so every existing scene is byte-identical
+        // unless it opts in. NOTE: do not spell out any JIT substitution key verbatim
+        // in a comment anywhere in this file -- the substitution is a naive textual
+        // replace over the whole template, so a key mentioned in prose gets replaced
+        // too, and the surrounding comment silently stops being a comment.
         if (!LinVelXPrescribed) {
             v_update.x = (granData->aX[ownerID] + extra_acc.x + simParams->Gx) * h;
+            _localDampingVX_;
             granData->vX[ownerID] += v_update.x;
         } else {
             old_v.x = granData->vX[ownerID];
         }
         if (!LinVelYPrescribed) {
             v_update.y = (granData->aY[ownerID] + extra_acc.y + simParams->Gy) * h;
+            _localDampingVY_;
             granData->vY[ownerID] += v_update.y;
         } else {
             old_v.y = granData->vY[ownerID];
         }
         if (!LinVelZPrescribed) {
             v_update.z = (granData->aZ[ownerID] + extra_acc.z + simParams->Gz) * h;
+            _localDampingVZ_;
             granData->vZ[ownerID] += v_update.z;
         } else {
             old_v.z = granData->vZ[ownerID];
@@ -173,18 +190,21 @@ inline __device__ void integrateVelPos(deme::bodyID_t ownerID,
 
         if (!RotVelXPrescribed) {
             omgBar_update.x = (granData->alphaX[ownerID] + extra_angAcc.x) * h;
+            _localDampingOX_;
             granData->omgBarX[ownerID] += omgBar_update.x;
         } else {
             old_omgBar.x = granData->omgBarX[ownerID];
         }
         if (!RotVelYPrescribed) {
             omgBar_update.y = (granData->alphaY[ownerID] + extra_angAcc.y) * h;
+            _localDampingOY_;
             granData->omgBarY[ownerID] += omgBar_update.y;
         } else {
             old_omgBar.y = granData->omgBarY[ownerID];
         }
         if (!RotVelZPrescribed) {
             omgBar_update.z = (granData->alphaZ[ownerID] + extra_angAcc.z) * h;
+            _localDampingOZ_;
             granData->omgBarZ[ownerID] += omgBar_update.z;
         } else {
             old_omgBar.z = granData->omgBarZ[ownerID];

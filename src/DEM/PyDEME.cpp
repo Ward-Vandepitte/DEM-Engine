@@ -519,6 +519,9 @@ PYBIND11_MODULE(DEME, obj) {
         .def("SetIntegrator",
              static_cast<void (deme::DEMSolver::*)(deme::TIME_INTEGRATOR)>(&deme::DEMSolver::SetIntegrator),
              "Set the time integrator for this simulator.")
+        .def("SetLocalDamping", &deme::DEMSolver::SetLocalDamping, py::arg("trans_damp"), py::arg("rot_damp"),
+             "Set Cundall local (non-viscous) damping coefficients, translational and rotational, each in [0, 1). "
+             "0 (default) is undamped.")
         .def("GetInitStatus", &deme::DEMSolver::GetInitStatus, "Return whether this simulation system is initialized.")
         .def("GetJitStringSubs", &deme::DEMSolver::GetJitStringSubs,
              "Get the jitification string substitution laundary list. It is needed by some of this simulation system's "

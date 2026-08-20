@@ -808,6 +808,23 @@ void DEMSolver::SetIntegrator(const std::string& intg) {
     }
 }
 
+void DEMSolver::SetLocalDamping(float transDamp, float rotDamp) {
+    if (!(transDamp >= 0.f && transDamp < 1.f)) {
+        DEME_ERROR(
+            "SetLocalDamping's translational coefficient must be in [0, 1), but %f was given. A value >= 1 flips "
+            "the net force's sign instead of damping it.",
+            transDamp);
+    }
+    if (!(rotDamp >= 0.f && rotDamp < 1.f)) {
+        DEME_ERROR(
+            "SetLocalDamping's rotational coefficient must be in [0, 1), but %f was given. A value >= 1 flips the "
+            "net torque's sign instead of damping it.",
+            rotDamp);
+    }
+    m_localDampingTrans = transDamp;
+    m_localDampingRot = rotDamp;
+}
+
 void DEMSolver::SetAdaptiveTimeStepType(const std::string& type) {
     DEME_WARNING(
         "SetAdaptiveTimeStepType is currently not implemented and has no effect, time step size is still fixed.");

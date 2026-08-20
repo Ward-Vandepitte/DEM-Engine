@@ -301,6 +301,7 @@ void DEMSolver::jitifyKernels() {
     equipFamilyOnFlyChanges(m_subs);
     equipForceModel(m_subs);
     equipIntegrationScheme(m_subs);
+    equipLocalDamping(m_subs);
     equipKernelIncludes(m_subs);
 
     // Jitify may require a defined device to derive the arch
@@ -2105,6 +2106,29 @@ inline void DEMSolver::equipIntegrationScheme(std::unordered_map<std::string, st
             break;
     }
     strMap["_integrationVelocityPassOnStrategy_"] = strat;
+}
+
+// Cundall local (non-viscous) damping, ported from GeoTaichi's cundall_damp1st
+// (#1716 Phase B N3). At coefficient 0 (the default) every _localDamping*_ key
+// substitutes to an empty string, so the generated kernel is byte-identical to not
+// having this feature at all -- not a runtime multiply by zero. Six independent
+// keys, one per translational/rotational Cartesian component, so each sits inside
+// its own `if (!...Prescribed)` branch in DEMIntegrationKernels.cu and only ever
+// touches free DOFs.
+inline void DEMSolver::equipLocalDamping(std::unordered_map<std::string, std::string>& strMap) {
+    auto dampExpr = [](float damp, const std::string& updateVar, const std::string& oldVar) -> std::string {
+        if (damp == 0.f) {
+            return "";
+        }
+        return updateVar + " *= 1.f - " + to_string_with_precision(damp) + "f * (float)sgn(" + updateVar + " * " +
+               oldVar + ");";
+    };
+    strMap["_localDampingVX_"] = dampExpr(m_localDampingTrans, "v_update.x", "old_v.x");
+    strMap["_localDampingVY_"] = dampExpr(m_localDampingTrans, "v_update.y", "old_v.y");
+    strMap["_localDampingVZ_"] = dampExpr(m_localDampingTrans, "v_update.z", "old_v.z");
+    strMap["_localDampingOX_"] = dampExpr(m_localDampingRot, "omgBar_update.x", "old_omgBar.x");
+    strMap["_localDampingOY_"] = dampExpr(m_localDampingRot, "omgBar_update.y", "old_omgBar.y");
+    strMap["_localDampingOZ_"] = dampExpr(m_localDampingRot, "omgBar_update.z", "old_omgBar.z");
 }
 
 inline void DEMSolver::equipSimParams(std::unordered_map<std::string, std::string>& strMap) {

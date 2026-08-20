@@ -126,6 +126,15 @@ class DEMSolver {
     /// @brief Set the time integrator for this simulator.
     void SetIntegrator(TIME_INTEGRATOR intg) { m_integrator = intg; }
 
+    /// @brief Set Cundall local (non-viscous) damping coefficients, translational and
+    /// rotational, applied once per owner per step to the already-summed net
+    /// force/torque before it is persisted (#1716 Phase B). 0 (default) is undamped
+    /// and byte-identical to not calling this at all -- the generated kernel omits
+    /// the term entirely rather than multiplying by zero at runtime.
+    /// @param transDamp Translational coefficient, must be in [0, 1).
+    /// @param rotDamp Rotational coefficient, must be in [0, 1).
+    void SetLocalDamping(float transDamp, float rotDamp);
+
     /// Return whether this simulation system is initialized
     bool GetInitStatus() const { return sys_initialized; }
 
@@ -1557,6 +1566,13 @@ class DEMSolver {
     // Integrator type
     TIME_INTEGRATOR m_integrator = TIME_INTEGRATOR::EXTENDED_TAYLOR;
 
+    // Cundall local (non-viscous) damping coefficients, translational and rotational,
+    // ported from GeoTaichi's cundall_damp1st (#1716 Phase B N3). 0.f (default) means
+    // undamped and the generated kernel omits the term entirely -- see
+    // equipLocalDamping. Independent per channel, matching GeoTaichi's fdamp/tdamp.
+    float m_localDampingTrans = 0.f;
+    float m_localDampingRot = 0.f;
+
     // The force model which will be used
     std::unordered_map<std::string, std::shared_ptr<DEMForceModel>> m_force_model;
 
@@ -1947,6 +1963,7 @@ class DEMSolver {
     inline void equipFamilyOnFlyChanges(std::unordered_map<std::string, std::string>& strMap);
     inline void equipForceModel(std::unordered_map<std::string, std::string>& strMap);
     inline void equipIntegrationScheme(std::unordered_map<std::string, std::string>& strMap);
+    inline void equipLocalDamping(std::unordered_map<std::string, std::string>& strMap);
     inline void equipKernelIncludes(std::unordered_map<std::string, std::string>& strMap);
 
     // Default solver params at construction time
