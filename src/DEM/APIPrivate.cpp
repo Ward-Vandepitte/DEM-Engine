@@ -2104,6 +2104,18 @@ inline void DEMSolver::equipIntegrationScheme(std::unordered_map<std::string, st
         case (TIME_INTEGRATOR::EXTENDED_TAYLOR):
             strat = VEL_TO_PASS_ON_EXTENDED_TAYLOR();
             break;
+        case (TIME_INTEGRATOR::CHUNG): {
+            // No policy fragment exists for CHUNG. Left unhandled, strat stays empty, the
+            // _integrationVelocityPassOnStrategy_ key substitutes to nothing, and the
+            // UNINITIALIZED v/omgBar declared in integrateOwners are then used to advance
+            // position and orientation -- garbage, silently. Fail loudly instead.
+            // Listed as an explicit case rather than a default: so the compiler keeps
+            // warning about unhandled enumerators, which is how this one got here.
+            DEME_ERROR(
+                "CHUNG time integrator is not implemented: no velocity pass-on policy exists for it.\n"
+                "Use FORWARD_EULER, CENTERED_DIFFERENCE or EXTENDED_TAYLOR.");
+            break;
+        }
     }
     strMap["_integrationVelocityPassOnStrategy_"] = strat;
 }

@@ -124,7 +124,17 @@ class DEMSolver {
     /// @param intg "forward_euler" or "extended_taylor" or "centered_difference".
     void SetIntegrator(const std::string& intg);
     /// @brief Set the time integrator for this simulator.
-    void SetIntegrator(TIME_INTEGRATOR intg) { m_integrator = intg; }
+    /// @param intg FORWARD_EULER, CENTERED_DIFFERENCE or EXTENDED_TAYLOR. CHUNG is
+    /// declared in the enum but has no velocity pass-on policy, so it is rejected here --
+    /// at the call site, matching the string overload, rather than at Initialize().
+    void SetIntegrator(TIME_INTEGRATOR intg) {
+        if (intg == TIME_INTEGRATOR::CHUNG) {
+            DEME_ERROR(
+                "CHUNG time integrator is not implemented: no velocity pass-on policy exists for it.\n"
+                "Use FORWARD_EULER, CENTERED_DIFFERENCE or EXTENDED_TAYLOR.");
+        }
+        m_integrator = intg;
+    }
 
     /// @brief Set Cundall local (non-viscous) damping coefficients, translational and
     /// rotational, applied once per owner per step to the already-summed net
