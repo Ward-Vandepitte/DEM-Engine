@@ -1,1 +1,0 @@
--I"/home/ward/work/DEM-Engine/src" -I"/home/ward/work/DEM-Engine/build/temp.linux-x86_64-cpython-312/DEME/src" -isystem "/usr/local/cuda-12.8/targets/x86_64-linux/include"
