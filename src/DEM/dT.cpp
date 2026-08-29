@@ -4,6 +4,7 @@
 //	SPDX-License-Identifier: BSD-3-Clause
 
 #include <DEM/WedgeTrace.h>
+#include <DEM/StallProbe.h>
 #include <cmath>
 #include <cstring>
 #include <iostream>
@@ -2437,9 +2438,26 @@ void DEMDynamicThread::workerThread() {
             {
                 std::unique_lock<std::mutex> lock(pSchedSupport->dynamicCanProceed);
                 DEME_WEDGE_TRACE("dT WAIT_INIT enter");
+                // Bounded (#1716). Under the CTC deck this is the EVERY-STEP waiter, not a
+                // boot-only one: DoDynamicsThenSync(dt) with dt == simParams->h means one cycle
+                // per user call, and resetUserCallStat() clears the stamps each call, so control
+                // re-enters this branch every step.
+                std::uint64_t n_stall = 0;
                 while (!pSchedSupport->dynamicOwned_Prod2ConsBuffer_isFresh) {
                     // loop to avoid spurious wakeups
-                    pSchedSupport->cv_DynamicCanProceed.wait(lock);
+                    if (pSchedSupport->cv_DynamicCanProceed.wait_for(
+                            lock, std::chrono::seconds(stallTimeoutSeconds())) ==
+                        std::cv_status::timeout) {
+                        ++n_stall;
+                        lock.unlock();  // never hold the mutex across stdio
+                        stallReport("dT_WAIT_INIT", n_stall,
+                                    (int)pSchedSupport->dynamicOwned_Prod2ConsBuffer_isFresh,
+                                    (int)pSchedSupport->kinematicOwned_Cons2ProdBuffer_isFresh,
+                                    pSchedSupport->currentStampOfDynamic,
+                                    pSchedSupport->stampLastDynamicUpdateProdDate,
+                                    pSchedSupport->dynamicMaxFutureDrift);
+                        lock.lock();
+                    }
                 }
                 DEME_WEDGE_TRACE("dT WAIT_INIT exit");
             }
@@ -2469,11 +2487,30 @@ void DEMDynamicThread::workerThread() {
                 // Wait for a signal from kT to indicate that kT has caught up
                 std::unique_lock<std::mutex> lock(pSchedSupport->dynamicCanProceed);
                 DEME_WEDGE_TRACE("dT WAIT_FRESH enter");
+                // Bounded (#1716). Unreachable in the CTC deck -- SetCDUpdateFreq(0) makes
+                // dynamicMaxFutureDrift 0 and the stamps equal, so dynamicShouldWait() is false --
+                // but reachable for decks that let dT drift ahead of kT.
+                std::uint64_t n_stall = 0;
                 while (!pSchedSupport->dynamicOwned_Prod2ConsBuffer_isFresh) {
                     // Loop to avoid spurious wakeups
-                    pSchedSupport->cv_DynamicCanProceed.wait(lock);
+                    if (pSchedSupport->cv_DynamicCanProceed.wait_for(
+                            lock, std::chrono::seconds(stallTimeoutSeconds())) ==
+                        std::cv_status::timeout) {
+                        ++n_stall;
+                        lock.unlock();  // never hold the mutex across stdio
+                        stallReport("dT_WAIT_FRESH", n_stall,
+                                    (int)pSchedSupport->dynamicOwned_Prod2ConsBuffer_isFresh,
+                                    (int)pSchedSupport->kinematicOwned_Cons2ProdBuffer_isFresh,
+                                    pSchedSupport->currentStampOfDynamic,
+                                    pSchedSupport->stampLastDynamicUpdateProdDate,
+                                    pSchedSupport->dynamicMaxFutureDrift);
+                        lock.lock();
+                    }
                 }
                 DEME_WEDGE_TRACE("dT WAIT_FRESH exit");
+                // These two must stay OUTSIDE the loop above: they count one held-back CYCLE, not
+                // one wait iteration. perhapsIdealFutureDrift feeds kT's contact-detection margin,
+                // so ratcheting it per timeout would move the physics, not just the scheduling.
                 pSchedSupport->schedulingStats.nTimesDynamicHeldBack++;
                 // If dT waits, it is penalized, since waiting means double-wait, very bad.
                 if (solverFlags.autoUpdateFreq)

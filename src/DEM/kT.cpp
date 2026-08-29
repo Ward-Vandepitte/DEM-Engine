@@ -14,6 +14,7 @@
 #include <core/utils/JitHelper.h>
 #include <DEM/kT.h>
 #include <DEM/WedgeTrace.h>
+#include <DEM/StallProbe.h>
 #include "dT.h"
 #include "HostSideHelpers.hpp"
 #include "Defines.h"
@@ -279,9 +280,30 @@ void DEMKinematicThread::workerThread() {
 
                 // kT never got locked in here indefinitely because, dT will always send a cv_KinematicCanProceed signal
                 // AFTER setting dynamicDone to true, if dT is about to finish
+                //
+                // NOTE (#1716): the comment above is not true of the current code -- dT's only
+                // `dynamicDone = true` is commented out (dT.cpp), so the sole writer is main via
+                // breakWaitingStatus(). Nor is dynamicDone part of this predicate, so a
+                // dynamicDone transition alone cannot wake us. This wait is bounded so that a
+                // lost wakeup is recovered on the next pass instead of parking here forever.
+                std::uint64_t n_stall = 0;
                 while (!pSchedSupport->kinematicOwned_Cons2ProdBuffer_isFresh) {
                     // Loop to avoid spurious wakeups
-                    pSchedSupport->cv_KinematicCanProceed.wait(lock);
+                    if (pSchedSupport->cv_KinematicCanProceed.wait_for(
+                            lock, std::chrono::seconds(stallTimeoutSeconds())) ==
+                        std::cv_status::timeout) {
+                        ++n_stall;
+                        // Unlock before recording: stdio must never run under the mutex the
+                        // notifying thread has to acquire.
+                        lock.unlock();
+                        stallReport("kT_WAIT_ORDER", n_stall,
+                                    (int)pSchedSupport->dynamicOwned_Prod2ConsBuffer_isFresh,
+                                    (int)pSchedSupport->kinematicOwned_Cons2ProdBuffer_isFresh,
+                                    pSchedSupport->currentStampOfDynamic,
+                                    pSchedSupport->stampLastDynamicUpdateProdDate,
+                                    pSchedSupport->dynamicMaxFutureDrift);
+                        lock.lock();
+                    }
                 }
                 timers.GetTimer("Wait for dT update").stop();
                 DEME_WEDGE_TRACE("kT WAIT_ORDER exit reset=%d", (int)kTShouldReset);
