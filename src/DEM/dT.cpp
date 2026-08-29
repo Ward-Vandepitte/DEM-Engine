@@ -2363,7 +2363,13 @@ inline void DEMDynamicThread::ifProduceFreshThenUseItAndSendNewOrder() {
             std::lock_guard<std::mutex> lock(pSchedSupport->kinematicOwnedBuffer_AccessCoordination);
             sendToTheirBuffer();
         }
-        pSchedSupport->kinematicOwned_Cons2ProdBuffer_isFresh = true;
+        {
+            // #1716: store under the WAITER's mutex (kinematicCanProceed), not the buffer mutex
+            // above. See the twin comment in kT.cpp. Single store only -- never hold this across
+            // sendToTheirBuffer.
+            std::lock_guard<std::mutex> lock(pSchedSupport->kinematicCanProceed);
+            pSchedSupport->kinematicOwned_Cons2ProdBuffer_isFresh = true;
+        }
         DEME_WEDGE_TRACE("dT CONSUME+ORDER");
         pSchedSupport->schedulingStats.nKinematicUpdates++;
         accumStepUpdater.AddUpdate();
@@ -2428,7 +2434,16 @@ void DEMDynamicThread::workerThread() {
                 std::lock_guard<std::mutex> lock(pSchedSupport->kinematicOwnedBuffer_AccessCoordination);
                 sendToTheirBuffer();
             }
-            pSchedSupport->kinematicOwned_Cons2ProdBuffer_isFresh = true;
+            {
+                // #1716: store under the WAITER's mutex (kinematicCanProceed). Phase A caught the
+                // lost wakeup on THIS handshake: kT timed out in WAIT_ORDER with order_fresh
+                // already 1, i.e. it was signalled while not yet queued on the CV. dT then blocked
+                // in WAIT_INIT for a produce kT would never make, and main blocked for
+                // userCallDone, so it never reached breakWaitingStatus to rescue kT.
+                // Single store only -- never hold this across sendToTheirBuffer.
+                std::lock_guard<std::mutex> lock(pSchedSupport->kinematicCanProceed);
+                pSchedSupport->kinematicOwned_Cons2ProdBuffer_isFresh = true;
+            }
             contactPairArr_isFresh = true;
             pSchedSupport->schedulingStats.nKinematicUpdates++;
             accumStepUpdater.AddUpdate();

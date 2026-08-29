@@ -354,7 +354,18 @@ void DEMKinematicThread::workerThread() {
                 std::lock_guard<std::mutex> lock(pSchedSupport->dynamicOwnedBuffer_AccessCoordination);
                 sendToTheirBuffer();
             }
-            pSchedSupport->dynamicOwned_Prod2ConsBuffer_isFresh = true;
+            {
+                // #1716: the store must be ordered by the WAITER's mutex (dynamicCanProceed),
+                // not by the buffer mutex above. dT re-tests this flag while holding
+                // dynamicCanProceed, and a condvar waiter registers itself on the CV before it
+                // releases that mutex -- so storing outside it lets the store, and the notify
+                // below, slip between dT's predicate check and its enqueue. The notification is
+                // then delivered to nobody and dT sleeps forever.
+                // Single store, nothing else: holding this mutex across sendToTheirBuffer's
+                // cudaMemcpys would stall dT on kT's device work and manufacture the same wedge.
+                std::lock_guard<std::mutex> lock(pSchedSupport->dynamicCanProceed);
+                pSchedSupport->dynamicOwned_Prod2ConsBuffer_isFresh = true;
+            }
             pSchedSupport->schedulingStats.nDynamicUpdates++;
             timers.GetTimer("Send to dT buffer").stop();
 
@@ -459,10 +470,15 @@ void DEMKinematicThread::breakWaitingStatus() {
     pSchedSupport->dynamicDone = true;
     // We distrubed kinematicOwned_Cons2ProdBuffer_isFresh and kTShouldReset here, but it matters not, as when
     // breakWaitingStatus is called, they will always be reset to default soon
-    pSchedSupport->kinematicOwned_Cons2ProdBuffer_isFresh = true;
-    kTShouldReset = true;
-
-    std::lock_guard<std::mutex> lock(pSchedSupport->kinematicCanProceed);
+    {
+        // #1716: these two stores belong INSIDE the waiter's mutex. The notify below was already
+        // correctly issued under it, so this site could not lose a wakeup -- but kTShouldReset is
+        // a plain bool written here by main and read by kT after it wakes, so moving it inside
+        // gives that read a proper release/acquire edge instead of a data race.
+        std::lock_guard<std::mutex> lock(pSchedSupport->kinematicCanProceed);
+        pSchedSupport->kinematicOwned_Cons2ProdBuffer_isFresh = true;
+        kTShouldReset = true;
+    }
     pSchedSupport->cv_KinematicCanProceed.notify_one();
 }
 
