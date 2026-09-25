@@ -9,6 +9,13 @@
 #include <iostream>
 #include <sstream>
 #include <cstdio>
+#include <clocale>
+#include <cstdlib>
+#include <stdexcept>
+#include <string>
+#if defined(__unix__) || defined(__APPLE__)
+    #include <locale.h>  // newlocale / uselocale / strtod_l (#1912 C-locale kernel literals)
+#endif
 #include <list>
 #include <cmath>
 #include <set>
@@ -634,17 +641,124 @@ inline std::vector<double> FrameTransformGlobalToLocal(const std::vector<double>
     return {deme_pos.x, deme_pos.y, deme_pos.z};
 }
 
-// Default accuracy is 17. This accuracy is especially needed for MOIs and length-unit (l).
-inline std::string to_string_with_precision(const double a_value, const unsigned int n = 17) {
-    // Use snprintf with %.*f instead of ostringstream to avoid locale-dependent ABI issues.
-    // Buffer size: sign(1) + max integer digits for double(308) + decimal point(1) + n decimal digits + null(1).
-    const int buf_size = 1 + 308 + 1 + static_cast<int>(n) + 1;
-    std::string result(buf_size, '\0');
-    int len = std::snprintf(result.data(), result.size(), "%.*f", static_cast<int>(n), a_value);
-    if (len < 0 || len >= buf_size) {
-        throw std::runtime_error("to_string_with_precision: snprintf failed for value " + std::to_string(a_value));
+// ---------------------------------------------------------------------------------------------------------------------
+// Numeric literals for JIT-compiled kernels (#1912).
+//
+// These strings are pasted into kernel source as C++ literals. They used to be formatted "%.17f" -- 17 FIXED decimals,
+// which keeps only ~5 significant digits of the length unit l (~2e-13) and of small MOIs. Inside the kernels
+// voxelSize/l then was not 2^16 and positionToVoxelID's uint16 sub-voxel position wrapped 65536 -> 0, dropping bodies
+// by one voxel edge. Literals are now formatted and parsed in the C locale ("%.17e": 18 significant digits, always a
+// valid floating literal, also with an 'f' suffix) and every one is checked to parse back to exactly the input value.
+// ---------------------------------------------------------------------------------------------------------------------
+namespace deme_literal_detail {
+#if defined(__unix__) || defined(__APPLE__)
+inline locale_t c_locale() {
+    static locale_t loc = newlocale(LC_ALL_MASK, "C", (locale_t)0);
+    return loc;
+}
+#endif
+
+inline std::string format_c(const char* fmt, int prec, double v) {
+    char buf[512];
+    int len;
+#if defined(__unix__) || defined(__APPLE__)
+    locale_t prev = uselocale(c_locale());
+    len = prec >= 0 ? std::snprintf(buf, sizeof(buf), fmt, prec, v) : std::snprintf(buf, sizeof(buf), fmt, v);
+    uselocale(prev);
+#else
+    len = prec >= 0 ? std::snprintf(buf, sizeof(buf), fmt, prec, v) : std::snprintf(buf, sizeof(buf), fmt, v);
+#endif
+    if (len < 0 || len >= (int)sizeof(buf)) {
+        throw std::runtime_error("DEME literal formatting failed");
     }
-    result.resize(len);
+    return std::string(buf, len);
+}
+
+// Parse the WHOLE string in the C locale; ok is false if anything is left over.
+inline double parse_c(const std::string& s, bool& ok) {
+    char* end = nullptr;
+#if defined(__unix__) || defined(__APPLE__)
+    double v = strtod_l(s.c_str(), &end, c_locale());
+#else
+    double v = std::strtod(s.c_str(), &end);
+#endif
+    ok = (end != nullptr && end != s.c_str() && *end == '\0');
+    return v;
+}
+
+inline bool only_chars(const std::string& s, const char* allowed) {
+    return s.find_first_not_of(allowed) == std::string::npos;
+}
+
+// Records, per substitution group, how far the old "%.17f" literal was from the value as the kernel's float array
+// holds it. Armed only while DEMSolver::jitifyKernels runs (main thread), through LiteralEpsilonScope in APIPrivate.
+struct LiteralEpsilonRecorder {
+    std::string group;
+    std::unordered_map<std::string, double> eps;
+    void record(double v) {
+        const float f_new = (float)v;
+        if (f_new == 0.f || !std::isfinite(f_new)) {
+            return;  // exact zeros carry no relative error
+        }
+        bool ok = false;
+        const float f_old = (float)parse_c(format_c("%.*f", 17, v), ok);
+        const double e = std::abs((double)f_old - (double)f_new) / std::abs((double)f_new);
+        double& slot = eps[group];
+        slot = std::max(slot, e);
+    }
+};
+inline LiteralEpsilonRecorder*& active_recorder() {
+    static thread_local LiteralEpsilonRecorder* rec = nullptr;
+    return rec;
+}
+}  // namespace deme_literal_detail
+
+// Throws unless s is a decimal floating literal in the C-locale alphabet that parses back to exactly v.
+inline void check_literal_roundtrip(const std::string& s, double v) {
+    bool ok = false;
+    const double back = deme_literal_detail::parse_c(s, ok);
+    if (!deme_literal_detail::only_chars(s, "0123456789.eE+-") || s.find('.') == std::string::npos ||
+        s.find_first_of("eE") == std::string::npos || !ok || back != v) {
+        throw std::runtime_error("DEME kernel literal \"" + s + "\" does not reproduce the value " +
+                                 deme_literal_detail::format_c("%.*g", 17, v) + " exactly");
+    }
+}
+
+// Throws unless s is a hexadecimal floating literal that parses back to exactly v.
+inline void check_hex_literal_roundtrip(const std::string& s, double v) {
+    bool ok = false;
+    const double back = deme_literal_detail::parse_c(s, ok);
+    const bool prefix = s.rfind("0x", 0) == 0 || s.rfind("-0x", 0) == 0;
+    if (!prefix || !deme_literal_detail::only_chars(s, "0123456789abcdefABCDEFx.p+-") || !ok || back != v) {
+        throw std::runtime_error("DEME hex kernel literal \"" + s + "\" does not reproduce the value " +
+                                 deme_literal_detail::format_c("%.*g", 17, v) + " exactly");
+    }
+}
+
+// Kernel literal for a double: "%.*e" in the C locale, n = digits after the point (17 -> 18 significant digits; the
+// round-trip guarantee needs n >= 16). Every result is checked to parse back to exactly a_value.
+inline std::string to_string_with_precision(const double a_value, const unsigned int n = 17) {
+    if (!std::isfinite(a_value)) {
+        throw std::runtime_error("DEME kernel literal requested for a non-finite value " +
+                                 deme_literal_detail::format_c("%.*g", 17, a_value));
+    }
+    std::string result = deme_literal_detail::format_c("%.*e", static_cast<int>(n), a_value);
+    check_literal_roundtrip(result, a_value);
+    if (auto* rec = deme_literal_detail::active_recorder()) {
+        rec->record(a_value);
+    }
+    return result;
+}
+
+// Hexadecimal kernel literal: exact by the language definition (C++17), unlike a decimal literal, whose rounding the
+// standard leaves implementation-defined. Used for the length unit and the voxel edge, whose ratio must be exactly
+// 2^16 inside the kernels.
+inline std::string to_hex_literal(const double a_value) {
+    if (!std::isfinite(a_value)) {
+        throw std::runtime_error("DEME hex kernel literal requested for a non-finite value");
+    }
+    std::string result = deme_literal_detail::format_c("%a", -1, a_value);
+    check_hex_literal_roundtrip(result, a_value);
     return result;
 }
 

@@ -291,18 +291,70 @@ void DEMSolver::addAnalCompTemplate(const objType_t type,
     m_anal_normals.push_back(normal_sign);
 }
 
+namespace {
+// Arms the kernel-literal epsilon recorder for one jitifyKernels call (main thread only) and disarms it on exit,
+// so nothing leaks across solvers or re-initializations (#1912).
+struct LiteralEpsilonScope {
+    deme_literal_detail::LiteralEpsilonRecorder rec;
+    LiteralEpsilonScope() { deme_literal_detail::active_recorder() = &rec; }
+    ~LiteralEpsilonScope() { deme_literal_detail::active_recorder() = nullptr; }
+};
+
+// #1912 A/B evidence: if DEME_LITERAL_REPORT names a file, append one JSON line with the kernel's length-unit and
+// voxel-edge literals and, per substitution group, the largest relative change of a float-typed literal against
+// the pre-fix "%.17f" formatting. Written regardless of verbosity.
+void writeLiteralReport(const std::unordered_map<std::string, std::string>& subs,
+                        const deme_literal_detail::LiteralEpsilonRecorder& rec) {
+    const char* path = std::getenv("DEME_LITERAL_REPORT");
+    if (path == nullptr || *path == '\0') {
+        return;
+    }
+    std::ofstream out(path, std::ios::app);
+    if (!out) {
+        throw std::runtime_error(std::string("Cannot open DEME_LITERAL_REPORT file ") + path);
+    }
+    out << "{\"l\": \"" << subs.at("_l_") << "\", \"voxelSize\": \"" << subs.at("_voxelSize_")
+        << "\", \"nvXp2\": " << subs.at("_nvXp2_") << ", \"nvYp2\": " << subs.at("_nvYp2_")
+        << ", \"nvZp2\": " << subs.at("_nvZp2_") << ", \"eps\": {";
+    bool first = true;
+    for (const auto& kv : rec.eps) {
+        out << (first ? "" : ", ") << "\"" << kv.first << "\": "
+            << deme_literal_detail::format_c("%.*e", 17, kv.second);
+        first = false;
+    }
+    out << "}}\n";
+}
+}  // namespace
+
 void DEMSolver::jitifyKernels() {
-    equipClumpTemplates(m_subs);
-    equipSimParams(m_subs);
-    equipMassMoiVolume(m_subs);
-    equipMaterials(m_subs);
-    equipAnalGeoTemplates(m_subs);
-    equipFamilyPrescribedMotions(m_subs);
-    equipFamilyOnFlyChanges(m_subs);
-    equipForceModel(m_subs);
-    equipIntegrationScheme(m_subs);
-    equipLocalDamping(m_subs);
-    equipKernelIncludes(m_subs);
+    {
+        LiteralEpsilonScope scope;
+        auto& rec = scope.rec;
+        rec.group = "clump_templates";
+        equipClumpTemplates(m_subs);
+        rec.group = "sim_params";
+        equipSimParams(m_subs);
+        rec.group = "mass_moi_volume";
+        equipMassMoiVolume(m_subs);
+        rec.group = "materials";
+        equipMaterials(m_subs);
+        rec.group = "analytical_geometry";
+        equipAnalGeoTemplates(m_subs);
+        rec.group = "prescribed_motions";
+        equipFamilyPrescribedMotions(m_subs);
+        rec.group = "on_fly_changes";
+        equipFamilyOnFlyChanges(m_subs);
+        rec.group = "force_model";
+        equipForceModel(m_subs);
+        rec.group = "integration_scheme";
+        equipIntegrationScheme(m_subs);
+        rec.group = "local_damping";
+        equipLocalDamping(m_subs);
+        rec.group = "kernel_includes";
+        equipKernelIncludes(m_subs);
+        writeLiteralReport(m_subs, rec);
+        DEME_INFO("Kernel literals: _l_ = %s, _voxelSize_ = %s", m_subs["_l_"].c_str(), m_subs["_voxelSize_"].c_str());
+    }
 
     // Jitify may require a defined device to derive the arch
     std::thread kT_build([&]() {
@@ -2148,8 +2200,26 @@ inline void DEMSolver::equipSimParams(std::unordered_map<std::string, std::strin
     strMap["_nvYp2_"] = std::to_string(nvYp2);
     strMap["_nvZp2_"] = std::to_string(nvZp2);
 
-    strMap["_l_"] = to_string_with_precision(l);
-    strMap["_voxelSize_"] = to_string_with_precision(m_voxelSize);
+    // #1912: hex literals, exact by definition. positionToVoxelID needs voxelSize/l == 2^16 bit-for-bit in the
+    // kernels, or its uint16 sub-voxel position wraps and bodies drop one voxel edge.
+    strMap["_l_"] = to_hex_literal((double)l);
+    strMap["_voxelSize_"] = to_hex_literal(m_voxelSize);
+    {
+        bool ok_l = false, ok_vs = false;
+        const double l_back = deme_literal_detail::parse_c(strMap["_l_"], ok_l);
+        const double vs_back = deme_literal_detail::parse_c(strMap["_voxelSize_"], ok_vs);
+        const double res = (double)((size_t)1 << VOXEL_RES_POWER2);
+        if (!ok_l || !ok_vs || l_back != (double)l || vs_back != m_voxelSize || vs_back != res * l_back) {
+            DEME_ERROR("Kernel literals _l_ = %s and _voxelSize_ = %s do not give voxelSize/l == 2^%d exactly.",
+                       strMap["_l_"].c_str(), strMap["_voxelSize_"].c_str(), (int)VOXEL_RES_POWER2);
+        }
+        // The no-wrap argument (n * voxelSize exact in double) needs l's 24-bit mantissa plus the voxel-count bits
+        // to fit 53 bits.
+        if (nvXp2 > 29 || nvYp2 > 29 || nvZp2 > 29) {
+            DEME_ERROR("Voxel-count bits %d, %d, %d exceed 29 on some axis; sub-voxel positions are no longer exact.",
+                       (int)nvXp2, (int)nvYp2, (int)nvZp2);
+        }
+    }
     // strMap["_binSize_"] = to_string_with_precision(m_binSize);
 
     // strMap["_nOwnerBodies_"] = std::to_string(nOwnerBodies);
