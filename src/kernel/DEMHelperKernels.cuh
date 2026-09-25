@@ -133,7 +133,50 @@ inline __host__ __device__ void voxelIDToPosition(T1& X,
     Z = (T1)voxelIDZ * voxelSize + (T1)subPosZ * l;
 }
 
-// From xyz coordinate (usually double-precision) to voxelID
+// One axis of positionToVoxelID: (voxel number, sub-voxel position) of a coordinate relative to the world's LBF
+// corner, ROUNDED to the nearest length unit l (#1914). Truncation used to floor every re-encode, so a body at rest
+// drifted down by whole quanta whenever the per-step decode/encode round trip came out one ulp low, and slow motion
+// was biased (down ratcheted one l per step, up froze). With exact kernel literals (#1912) every product here is
+// exact and the round trip errs by a few ulp << l/2, so rounding returns the same state for a body at rest.
+// Everything stays floating-point until the final casts, so host and device agree and no integer wraps:
+//   - x < 0 or NaN -> the world's lower face (0, 0);
+//   - a rounded sub-position of MAX_SUBVOXEL carries into the next voxel;
+//   - beyond the axis's last voxel -> saturate at (max, MAX_SUBVOXEL - 1). Such a body is outside the world; it
+//     used to spill into the next axis's bits of the voxel ID (a teleport) and now sticks at the upper face.
+// floor(r + 0.5) rounds r = 0.5 - 2^-54 up (a double-rounding tie); the effect is ~1e-16 l.
+template <typename T3>
+inline __host__ __device__ void roundToVoxelAxis(deme::voxelID_t& voxelNum,
+                                                 T3& subPos,
+                                                 const T3& x,
+                                                 const T3& voxelSize,
+                                                 const T3& l,
+                                                 const unsigned int nvp2) {
+    const T3 maxNum = (T3)((((deme::voxelID_t)1) << nvp2) - 1);
+    const T3 res = (T3)deme::MAX_SUBVOXEL;
+    if (!(x >= (T3)0)) {
+        voxelNum = 0;
+        subPos = 0;
+        return;
+    }
+    T3 num = floor(x / voxelSize);
+    T3 sub = floor((x - num * voxelSize) / l + (T3)0.5);
+    if (sub >= res) {
+        sub -= res;
+        num += (T3)1;
+    }
+    if (sub < (T3)0) {
+        sub = 0;
+    }
+    if (num > maxNum) {
+        num = maxNum;
+        sub = res - (T3)1;
+    }
+    voxelNum = (deme::voxelID_t)num;
+    subPos = sub;
+}
+
+// From xyz coordinate (usually double-precision) to voxelID. The Z bit count is what the 64-bit voxel ID leaves
+// after X and Y (asserted to sum to VOXEL_COUNT_POWER2 at Initialize).
 template <typename T1, typename T2, typename T3>
 inline __host__ __device__ void positionToVoxelID(T1& ID,
                                                   T2& subPosX,
@@ -146,12 +189,15 @@ inline __host__ __device__ void positionToVoxelID(T1& ID,
                                                   const unsigned char& nvYp2,
                                                   const T3& voxelSize,
                                                   const T3& l) {
-    deme::voxelID_t voxelNumX = X / voxelSize;
-    deme::voxelID_t voxelNumY = Y / voxelSize;
-    deme::voxelID_t voxelNumZ = Z / voxelSize;
-    subPosX = (X - (T3)voxelNumX * voxelSize) / l;
-    subPosY = (Y - (T3)voxelNumY * voxelSize) / l;
-    subPosZ = (Z - (T3)voxelNumZ * voxelSize) / l;
+    const unsigned int nvZp2 = (unsigned int)deme::VOXEL_COUNT_POWER2 - nvXp2 - nvYp2;
+    deme::voxelID_t voxelNumX, voxelNumY, voxelNumZ;
+    T3 subX, subY, subZ;
+    roundToVoxelAxis<T3>(voxelNumX, subX, X, voxelSize, l, nvXp2);
+    roundToVoxelAxis<T3>(voxelNumY, subY, Y, voxelSize, l, nvYp2);
+    roundToVoxelAxis<T3>(voxelNumZ, subZ, Z, voxelSize, l, nvZp2);
+    subPosX = (T2)subX;
+    subPosY = (T2)subY;
+    subPosZ = (T2)subZ;
 
     ID = voxelNumX;
     ID += voxelNumY << nvXp2;

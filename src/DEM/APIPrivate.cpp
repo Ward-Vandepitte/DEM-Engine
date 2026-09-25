@@ -2219,6 +2219,22 @@ inline void DEMSolver::equipSimParams(std::unordered_map<std::string, std::strin
             DEME_ERROR("Voxel-count bits %d, %d, %d exceed 29 on some axis; sub-voxel positions are no longer exact.",
                        (int)nvXp2, (int)nvYp2, (int)nvZp2);
         }
+        // #1914: positionToVoxelID derives the Z bit count as VOXEL_COUNT_POWER2 - nvXp2 - nvYp2.
+        if ((int)nvXp2 + (int)nvYp2 + (int)nvZp2 != (int)VOXEL_COUNT_POWER2) {
+            DEME_ERROR("Voxel-count bits %d + %d + %d do not sum to %d.", (int)nvXp2, (int)nvYp2, (int)nvZp2,
+                       (int)VOXEL_COUNT_POWER2);
+        }
+        // #1914: a body at rest keeps its exact sub-voxel position only while the +LBF/-LBF round trip in the
+        // integrator errs by less than about l/4, i.e. while ulp(|LBF| + world size) < l/4.
+        const double reach = std::max({std::abs((double)m_boxLBF.x) + m_boxX, std::abs((double)m_boxLBF.y) + m_boxY,
+                                       std::abs((double)m_boxLBF.z) + m_boxZ});
+        if (std::nextafter(reach, INFINITY) - reach > 0.25 * (double)l) {
+            DEME_WARNING(
+                "The simulation world (reach %.6g) is so far from the origin that double rounding exceeds a quarter of "
+                "the length unit (%.6g); bodies at rest may drift by whole length units. Move the world closer to "
+                "the origin.",
+                reach, (double)l);
+        }
     }
     // strMap["_binSize_"] = to_string_with_precision(m_binSize);
 
