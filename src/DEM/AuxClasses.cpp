@@ -656,7 +656,7 @@ size_t DEMTracker::GetContactForcesAndLocalTorqueForAll(std::vector<float3>& poi
 std::vector<std::vector<std::vector<float>>> DEMTracker::GetContactForcesAndGlobalTorqueForAll() {
     std::vector<float3> float3_points, float3_forces, float3_torques;
     std::vector<std::vector<float>> points, forces, torques;
-    size_t nPairs = GetContactForcesAndLocalTorqueForAll(float3_points, float3_forces, float3_torques);
+    size_t nPairs = GetContactForcesAndGlobalTorqueForAll(float3_points, float3_forces, float3_torques);
 
     points.resize(nPairs);
     forces.resize(nPairs);
@@ -728,7 +728,7 @@ size_t DEMTracker::GetContactForcesAndGlobalTorqueForAll(std::vector<float3>& po
 std::vector<std::vector<std::vector<float>>> DEMTracker::GetContactForcesAndLocalTorqueForAll() {
     std::vector<float3> float3_points, float3_forces, float3_torques;
     std::vector<std::vector<float>> points, forces, torques;
-    size_t nPairs = GetContactForcesAndGlobalTorqueForAll(float3_points, float3_forces, float3_torques);
+    size_t nPairs = GetContactForcesAndLocalTorqueForAll(float3_points, float3_forces, float3_torques);
 
     points.resize(nPairs);
     forces.resize(nPairs);
