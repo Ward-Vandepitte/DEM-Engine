@@ -83,6 +83,10 @@ struct type_caster<float4> {
 // PYBIND11_DECLARE_VECTOR_SPECIALIZATION(std::vector<float4>, true);
 
 PYBIND11_MODULE(DEME, obj) {
+    // Capability flag (#1913): contact readbacks (GetContactDetailedInfo, tracker GetContactForces*) report points,
+    // normals and torques at the pose that produced the force. Binaries without this attribute report them at the
+    // post-integration pose; callers test it with getattr(DEME, "READBACK_AT_FORCE_POSE", 0).
+    obj.attr("READBACK_AT_FORCE_POSE") = 1;
     // Obtaining the location of python's site-packages dynamically and setting it
     // as path prefix
 

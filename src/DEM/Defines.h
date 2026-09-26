@@ -370,6 +370,18 @@ struct DEMDataDT {
     float* sphereWildcards[DEME_MAX_WILDCARD_NUM] = {nullptr};
     float* analWildcards[DEME_MAX_WILDCARD_NUM] = {nullptr};
     float* triWildcards[DEME_MAX_WILDCARD_NUM] = {nullptr};
+
+    // The owner pose that produced the current contactForces (#1913). prepareAccArrays copies the pose here at the
+    // start of every step, before the force kernel; the contact readbacks rebuild points, normals and torques from
+    // it, not from the post-integration pose. Kept last so the rest of the layout is unchanged.
+    voxelID_t* prevVoxelID;
+    subVoxelPos_t* prevLocX;
+    subVoxelPos_t* prevLocY;
+    subVoxelPos_t* prevLocZ;
+    oriQ_t* prevOriQw;
+    oriQ_t* prevOriQx;
+    oriQ_t* prevOriQy;
+    oriQ_t* prevOriQz;
 };
 
 // A struct that holds pointers to data arrays that kT uses

@@ -29,10 +29,30 @@ inline __device__ void cleanUpAcc(size_t thisClump, deme::DEMSimParams* simParam
     }
 }
 
+// READBACK_POSE_SNAPSHOT_1913: the host refuses to build this file without this marker, and substitutes the size of
+// the DEMDataDT it was compiled with. A mismatch means the installed Defines.h and the DEME binary disagree on the
+// struct that both sides index into.
+static_assert(sizeof(deme::DEMDataDT) == _dtStructSize_,
+              "DEMDataDT layout differs between the installed Defines.h and the DEME binary; reinstall both together");
+
+// Record the pose this step's forces are about to be computed from (#1913). Nothing moves an owner between here and
+// the force kernel, and the contact readbacks rebuild points, normals and torques from this copy after the step.
+inline __device__ void snapshotReadbackPose(size_t thisOwner, deme::DEMDataDT* granData) {
+    granData->prevVoxelID[thisOwner] = granData->voxelID[thisOwner];
+    granData->prevLocX[thisOwner] = granData->locX[thisOwner];
+    granData->prevLocY[thisOwner] = granData->locY[thisOwner];
+    granData->prevLocZ[thisOwner] = granData->locZ[thisOwner];
+    granData->prevOriQw[thisOwner] = granData->oriQw[thisOwner];
+    granData->prevOriQx[thisOwner] = granData->oriQx[thisOwner];
+    granData->prevOriQy[thisOwner] = granData->oriQy[thisOwner];
+    granData->prevOriQz[thisOwner] = granData->oriQz[thisOwner];
+}
+
 __global__ void prepareAccArrays(deme::DEMSimParams* simParams, deme::DEMDataDT* granData) {
     size_t myID = blockIdx.x * blockDim.x + threadIdx.x;
     if (myID < simParams->nOwnerBodies) {
         cleanUpAcc(myID, simParams, granData);
+        snapshotReadbackPose(myID, granData);
     }
 }
 

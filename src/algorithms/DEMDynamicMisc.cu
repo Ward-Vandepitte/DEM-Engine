@@ -67,10 +67,11 @@ __global__ void getContactForcesConcerningOwners_impl(float3* d_points,
             if (need_torque)
                 torque = -torque;
         }
-        oriQ.w = granData->oriQw[ownerID];
-        oriQ.x = granData->oriQx[ownerID];
-        oriQ.y = granData->oriQy[ownerID];
-        oriQ.z = granData->oriQz[ownerID];
+        // Rebuild with the pose that produced this force (#1913), not the post-integration pose
+        oriQ.w = granData->prevOriQw[ownerID];
+        oriQ.x = granData->prevOriQx[ownerID];
+        oriQ.y = granData->prevOriQy[ownerID];
+        oriQ.z = granData->prevOriQz[ownerID];
         // Must derive torque in local...
         if (need_torque) {
             applyOriQToVector3<float, deme::oriQ_t>(torque.x, torque.y, torque.z, oriQ.w, -oriQ.x, -oriQ.y, -oriQ.z);
@@ -81,10 +82,10 @@ __global__ void getContactForcesConcerningOwners_impl(float3* d_points,
             }
         }
 
-        voxelID_t voxel = granData->voxelID[ownerID];
-        subVoxelPos_t subVoxX = granData->locX[ownerID];
-        subVoxelPos_t subVoxY = granData->locY[ownerID];
-        subVoxelPos_t subVoxZ = granData->locZ[ownerID];
+        voxelID_t voxel = granData->prevVoxelID[ownerID];
+        subVoxelPos_t subVoxX = granData->prevLocX[ownerID];
+        subVoxelPos_t subVoxY = granData->prevLocY[ownerID];
+        subVoxelPos_t subVoxZ = granData->prevLocZ[ownerID];
         voxelIDToPosition<double, voxelID_t, subVoxelPos_t>(CoM.x, CoM.y, CoM.z, voxel, subVoxX, subVoxY, subVoxZ,
                                                             simParams->nvXp2, simParams->nvYp2, simParams->voxelSize,
                                                             simParams->l);

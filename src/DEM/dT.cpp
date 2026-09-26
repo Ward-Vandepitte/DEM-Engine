@@ -47,6 +47,14 @@ void DEMDynamicThread::packDataPointers() {
     oriQx.bindDevicePointer(&(granData->oriQx));
     oriQy.bindDevicePointer(&(granData->oriQy));
     oriQz.bindDevicePointer(&(granData->oriQz));
+    prevVoxelID.bindDevicePointer(&(granData->prevVoxelID));
+    prevLocX.bindDevicePointer(&(granData->prevLocX));
+    prevLocY.bindDevicePointer(&(granData->prevLocY));
+    prevLocZ.bindDevicePointer(&(granData->prevLocZ));
+    prevOriQw.bindDevicePointer(&(granData->prevOriQw));
+    prevOriQx.bindDevicePointer(&(granData->prevOriQx));
+    prevOriQy.bindDevicePointer(&(granData->prevOriQy));
+    prevOriQz.bindDevicePointer(&(granData->prevOriQz));
     omgBarX.bindDevicePointer(&(granData->omgBarX));
     omgBarY.bindDevicePointer(&(granData->omgBarY));
     omgBarZ.bindDevicePointer(&(granData->omgBarZ));
@@ -179,6 +187,36 @@ void DEMDynamicThread::migrateDataToDevice() {
 
     // Might not be necessary... but it's a big call anyway, let's sync
     syncMemoryTransfer();
+
+    // The prev* arrays are never uploaded from host; seed them from the pose just uploaded (#1913)
+    seedReadbackPose();
+}
+
+void DEMDynamicThread::seedReadbackPose() {
+    const size_t n = simParams->nOwnerBodies;
+    if (m_prevSeedFrom >= n) {
+        return;
+    }
+    const size_t from = m_prevSeedFrom;
+    const size_t cnt = n - from;
+    DEME_GPU_CALL(cudaMemcpyAsync(prevVoxelID.data() + from, voxelID.data() + from, cnt * sizeof(voxelID_t),
+                                  cudaMemcpyDeviceToDevice, streamInfo.stream));
+    DEME_GPU_CALL(cudaMemcpyAsync(prevLocX.data() + from, locX.data() + from, cnt * sizeof(subVoxelPos_t),
+                                  cudaMemcpyDeviceToDevice, streamInfo.stream));
+    DEME_GPU_CALL(cudaMemcpyAsync(prevLocY.data() + from, locY.data() + from, cnt * sizeof(subVoxelPos_t),
+                                  cudaMemcpyDeviceToDevice, streamInfo.stream));
+    DEME_GPU_CALL(cudaMemcpyAsync(prevLocZ.data() + from, locZ.data() + from, cnt * sizeof(subVoxelPos_t),
+                                  cudaMemcpyDeviceToDevice, streamInfo.stream));
+    DEME_GPU_CALL(cudaMemcpyAsync(prevOriQw.data() + from, oriQw.data() + from, cnt * sizeof(oriQ_t),
+                                  cudaMemcpyDeviceToDevice, streamInfo.stream));
+    DEME_GPU_CALL(cudaMemcpyAsync(prevOriQx.data() + from, oriQx.data() + from, cnt * sizeof(oriQ_t),
+                                  cudaMemcpyDeviceToDevice, streamInfo.stream));
+    DEME_GPU_CALL(cudaMemcpyAsync(prevOriQy.data() + from, oriQy.data() + from, cnt * sizeof(oriQ_t),
+                                  cudaMemcpyDeviceToDevice, streamInfo.stream));
+    DEME_GPU_CALL(cudaMemcpyAsync(prevOriQz.data() + from, oriQz.data() + from, cnt * sizeof(oriQ_t),
+                                  cudaMemcpyDeviceToDevice, streamInfo.stream));
+    DEME_GPU_CALL(cudaStreamSynchronize(streamInfo.stream));
+    m_prevSeedFrom = n;
 }
 
 void DEMDynamicThread::migrateDeviceModifiableInfoToHost() {
@@ -216,6 +254,17 @@ void DEMDynamicThread::migrateClumpPosInfoToHost() {
     oriQx.toHost();
     oriQy.toHost();
     oriQz.toHost();
+}
+
+void DEMDynamicThread::migratePrevPoseToHost() {
+    prevVoxelID.toHost();
+    prevLocX.toHost();
+    prevLocY.toHost();
+    prevLocZ.toHost();
+    prevOriQw.toHost();
+    prevOriQx.toHost();
+    prevOriQy.toHost();
+    prevOriQz.toHost();
 }
 
 void DEMDynamicThread::migrateContactInfoToHost() {
@@ -450,6 +499,14 @@ void DEMDynamicThread::allocateGPUArrays(size_t nOwnerBodies,
     DEME_DUAL_ARRAY_RESIZE(oriQx, nOwnerBodies, 0);
     DEME_DUAL_ARRAY_RESIZE(oriQy, nOwnerBodies, 0);
     DEME_DUAL_ARRAY_RESIZE(oriQz, nOwnerBodies, 0);
+    DEME_DUAL_ARRAY_RESIZE(prevVoxelID, nOwnerBodies, 0);
+    DEME_DUAL_ARRAY_RESIZE(prevLocX, nOwnerBodies, 0);
+    DEME_DUAL_ARRAY_RESIZE(prevLocY, nOwnerBodies, 0);
+    DEME_DUAL_ARRAY_RESIZE(prevLocZ, nOwnerBodies, 0);
+    DEME_DUAL_ARRAY_RESIZE(prevOriQw, nOwnerBodies, 1);
+    DEME_DUAL_ARRAY_RESIZE(prevOriQx, nOwnerBodies, 0);
+    DEME_DUAL_ARRAY_RESIZE(prevOriQy, nOwnerBodies, 0);
+    DEME_DUAL_ARRAY_RESIZE(prevOriQz, nOwnerBodies, 0);
     DEME_DUAL_ARRAY_RESIZE(vX, nOwnerBodies, 0);
     DEME_DUAL_ARRAY_RESIZE(vY, nOwnerBodies, 0);
     DEME_DUAL_ARRAY_RESIZE(vZ, nOwnerBodies, 0);
@@ -1137,6 +1194,9 @@ void DEMDynamicThread::initGPUArrays(const std::vector<std::shared_ptr<DEMClumpB
                          ext_obj_moi_types, ext_obj_comp_num, mesh_obj_mass_types, mesh_obj_moi_types, 0, 0, 0);
 
     buildTrackedObjs(input_clump_batches, ext_obj_comp_num, input_mesh_objs, tracked_objs, 0, 0, 0, 0);
+
+    // Every owner is new: the next upload seeds all of their readback poses (#1913)
+    m_prevSeedFrom = 0;
 }
 
 void DEMDynamicThread::updateClumpMeshArrays(const std::vector<std::shared_ptr<DEMClumpBatch>>& input_clump_batches,
@@ -1179,6 +1239,9 @@ void DEMDynamicThread::updateClumpMeshArrays(const std::vector<std::shared_ptr<D
     // Make changes to tracked objects (potentially add more)
     buildTrackedObjs(input_clump_batches, ext_obj_comp_num, input_mesh_objs, tracked_objs, nExistingOwners,
                      nExistingSpheres, nExistingFacets, nExistingAnalGM);
+
+    // Existing owners keep the pose their last forces came from; only the appended ones get seeded (#1913)
+    m_prevSeedFrom = nExistingOwners;
 }
 
 #ifdef DEME_USE_CHPF
@@ -1628,9 +1691,10 @@ void DEMDynamicThread::writeClumpsAsCsv(std::ofstream& ptFile, unsigned int accu
 }
 
 std::shared_ptr<ContactInfoContainer> DEMDynamicThread::generateContactInfo(float force_thres) {
-    // Migrate contact info to host
+    // Migrate contact info to host. Geometry is rebuilt from the pose that produced the forces (#1913), not the
+    // current (post-integration) pose.
     migrateFamilyToHost();
-    migrateClumpPosInfoToHost();
+    migratePrevPoseToHost();
     migrateContactInfoToHost();
 
     size_t total_contacts = *(solverScratchSpace.numContacts);
@@ -1692,47 +1756,49 @@ std::shared_ptr<ContactInfoContainer> DEMDynamicThread::generateContactInfo(floa
             contactInfo.Get<float3>("Force")[useful_cnt] = forcexyz;
         }
 
-        // Contact point is in local frame. To make it global, first map that vector to axis-aligned global frame, then
-        // add the location of body A CoM
+        // Contact point is in A's local frame. To make it global, rotate it with A's orientation and add A's CoM --
+        // both taken from the pose that produced this force (prev*), not the post-integration pose (#1913). The CoM
+        // is decoded in double, as the force kernel does, and the point is cast to float last.
         float4 oriQA;
-        float3 CoM, cntPntA, cntPntALocal;
+        double3 CoM;
+        float3 cntPntA, cntPntALocal;
         {
-            oriQA.w = oriQw[ownerA];
-            oriQA.x = oriQx[ownerA];
-            oriQA.y = oriQy[ownerA];
-            oriQA.z = oriQz[ownerA];
-            voxelID_t voxel = voxelID[ownerA];
-            subVoxelPos_t subVoxX = locX[ownerA];
-            subVoxelPos_t subVoxY = locY[ownerA];
-            subVoxelPos_t subVoxZ = locZ[ownerA];
-            voxelIDToPosition<float, voxelID_t, subVoxelPos_t>(CoM.x, CoM.y, CoM.z, voxel, subVoxX, subVoxY, subVoxZ,
-                                                               simParams->nvXp2, simParams->nvYp2, simParams->voxelSize,
-                                                               simParams->l);
-            CoM.x += simParams->LBFX;
-            CoM.y += simParams->LBFY;
-            CoM.z += simParams->LBFZ;
-            cntPntA = contactPointGeometryA[i];
-            cntPntALocal = cntPntA;
-            applyOriQToVector3(cntPntA.x, cntPntA.y, cntPntA.z, oriQA.w, oriQA.x, oriQA.y, oriQA.z);
-            cntPntA += CoM;
+            oriQA.w = prevOriQw[ownerA];
+            oriQA.x = prevOriQx[ownerA];
+            oriQA.y = prevOriQy[ownerA];
+            oriQA.z = prevOriQz[ownerA];
+            voxelID_t voxel = prevVoxelID[ownerA];
+            subVoxelPos_t subVoxX = prevLocX[ownerA];
+            subVoxelPos_t subVoxY = prevLocY[ownerA];
+            subVoxelPos_t subVoxZ = prevLocZ[ownerA];
+            voxelIDToPosition<double, voxelID_t, subVoxelPos_t>(CoM.x, CoM.y, CoM.z, voxel, subVoxX, subVoxY, subVoxZ,
+                                                                simParams->nvXp2, simParams->nvYp2,
+                                                                simParams->voxelSize, simParams->l);
+            CoM.x += (double)simParams->LBFX;
+            CoM.y += (double)simParams->LBFY;
+            CoM.z += (double)simParams->LBFZ;
+            cntPntALocal = contactPointGeometryA[i];
+            float3 lever = cntPntALocal;
+            applyOriQToVector3(lever.x, lever.y, lever.z, oriQA.w, oriQA.x, oriQA.y, oriQA.z);
+            cntPntA.x = (float)(CoM.x + (double)lever.x);
+            cntPntA.y = (float)(CoM.y + (double)lever.y);
+            cntPntA.z = (float)(CoM.z + (double)lever.z);
         }
         if (solverFlags.cntOutFlags & CNT_OUTPUT_CONTENT::CNT_POINT) {
-            // oriQ is updated already... whereas the contact point is effectively last step's... That's unfortunate.
-            // Should we do somthing ahout it?
+            // The point where this row's force acted. Meaningful only for rows with nonzero force.
             contactInfo.Get<float3>("Point")[useful_cnt] = cntPntA;
         }
 
-        // To get contact normal: it's just contact point - sphereA center, that gives you the outward normal for body A
+        // Contact normal: outward normal of sphere A, i.e. contact point - sphere A center. Formed in A's local frame,
+        // where A's CoM cancels exactly, then rotated with the force-time orientation (#1913).
         if (solverFlags.cntOutFlags & CNT_OUTPUT_CONTENT::NORMAL) {
             size_t compOffset = (solverFlags.useClumpJitify) ? clumpComponentOffsetExt[geoA] : geoA;
             float3 this_sp_deviation;
             this_sp_deviation.x = relPosSphereX[compOffset];
             this_sp_deviation.y = relPosSphereY[compOffset];
             this_sp_deviation.z = relPosSphereZ[compOffset];
-            applyOriQToVector3<float, float>(this_sp_deviation.x, this_sp_deviation.y, this_sp_deviation.z, oriQA.w,
-                                             oriQA.x, oriQA.y, oriQA.z);
-            float3 pos = CoM + this_sp_deviation;
-            float3 normal = normalize(cntPntA - pos);
+            float3 normal = normalize(cntPntALocal - this_sp_deviation);
+            applyOriQToVector3<float, float>(normal.x, normal.y, normal.z, oriQA.w, oriQA.x, oriQA.y, oriQA.z);
             contactInfo.Get<float3>("Normal")[useful_cnt] = normal;
         }
 
@@ -1826,8 +1892,7 @@ void DEMDynamicThread::writeContactsAsCsv(std::ofstream& ptFile, float force_thr
         }
 
         if (solverFlags.cntOutFlags & CNT_OUTPUT_CONTENT::CNT_POINT) {
-            // oriQ is updated already... whereas the contact point is effectively last step's... That's unfortunate.
-            // Should we do somthing ahout it?
+            // At the pose that produced the force (see generateContactInfo)
             outstrstream << "," << contactInfo->Get<float3>("Point")[i].x << ","
                          << contactInfo->Get<float3>("Point")[i].y << "," << contactInfo->Get<float3>("Point")[i].z;
         }
@@ -2627,8 +2692,21 @@ void DEMDynamicThread::jitifyKernels(const std::unordered_map<std::string, std::
                                      const std::vector<std::string>& JitifyOptions) {
     // First one is force array preparation kernels
     {
-        prep_force_kernels = std::make_shared<jitify::Program>(std::move(JitHelper::buildProgram(
-            "DEMPrepForceKernels", JitHelper::KERNEL_DIR / "DEMPrepForceKernels.cu", Subs, JitifyOptions)));
+        // prepareAccArrays also snapshots the readback pose (#1913), writing through DEMDataDT members this binary
+        // declares. Refuse a kernel file that predates that snapshot (a partial install would otherwise report the
+        // pose from the last upload, silently), and let the kernel static_assert that the struct it compiles against
+        // has this binary's size. The size goes into a local copy: Subs is shared with the kT build thread.
+        const std::filesystem::path prep_src = JitHelper::KERNEL_DIR / "DEMPrepForceKernels.cu";
+        if (read_file_to_string(prep_src).find("READBACK_POSE_SNAPSHOT_1913") == std::string::npos) {
+            DEME_ERROR(
+                "Kernel file %s lacks the #1913 readback-pose snapshot (sentinel READBACK_POSE_SNAPSHOT_1913). The "
+                "installed JIT kernels do not match this DEME binary; reinstall them together.",
+                prep_src.string().c_str());
+        }
+        std::unordered_map<std::string, std::string> prep_subs = Subs;
+        prep_subs["_dtStructSize_"] = std::to_string(sizeof(DEMDataDT));
+        prep_force_kernels = std::make_shared<jitify::Program>(
+            std::move(JitHelper::buildProgram("DEMPrepForceKernels", prep_src, prep_subs, JitifyOptions)));
     }
     // Then force calculation kernels
     {

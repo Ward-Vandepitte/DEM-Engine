@@ -171,6 +171,20 @@ class DEMDynamicThread {
     DualArray<oriQ_t> oriQy = DualArray<oriQ_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
     DualArray<oriQ_t> oriQz = DualArray<oriQ_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
 
+    // The pose that produced the current contactForces (#1913): written on device by prepareAccArrays each step,
+    // seeded from the current pose on upload, never uploaded from host. Read by the contact readbacks.
+    DualArray<voxelID_t> prevVoxelID = DualArray<voxelID_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<subVoxelPos_t> prevLocX = DualArray<subVoxelPos_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<subVoxelPos_t> prevLocY = DualArray<subVoxelPos_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<subVoxelPos_t> prevLocZ = DualArray<subVoxelPos_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<oriQ_t> prevOriQw = DualArray<oriQ_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<oriQ_t> prevOriQx = DualArray<oriQ_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<oriQ_t> prevOriQy = DualArray<oriQ_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<oriQ_t> prevOriQz = DualArray<oriQ_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    // First owner index the next seedReadbackPose() seeds: 0 after initGPUArrays, the old owner count after
+    // updateClumpMeshArrays (existing owners keep the pose their last forces came from).
+    size_t m_prevSeedFrom = 0;
+
     // Linear velocity
     DualArray<float> vX = DualArray<float>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
     DualArray<float> vY = DualArray<float>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
@@ -580,6 +594,8 @@ class DEMDynamicThread {
     // Move array data to or from device
     void migrateDataToDevice();
     // void migrateDataToHost();
+    // Copy the current pose into the prev* arrays for owners [m_prevSeedFrom, nOwnerBodies) (#1913)
+    void seedReadbackPose();
 
     // Generate contact info container based on the current contact array, and return it.
     std::shared_ptr<ContactInfoContainer> generateContactInfo(float force_thres);
@@ -755,6 +771,7 @@ class DEMDynamicThread {
     // A collection of migrate-to-host methods. Bulk migrate-to-host is by nature on-demand only.
     void migrateFamilyToHost();
     void migrateClumpPosInfoToHost();
+    void migratePrevPoseToHost();
     void migrateClumpHighOrderInfoToHost();
     void migrateOwnerWildcardToHost();
     void migrateSphGeoWildcardToHost();
