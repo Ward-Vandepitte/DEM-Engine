@@ -1218,7 +1218,8 @@ inline __host__ __device__ double3 cross(double3 a, double3 b) {
 inline __host__ __device__ double dot(double3 a, double3 b) {
     return a.x * b.x + a.y * b.y + a.z * b.z;
 }
-inline __host__ __device__ float dot(double3 a, float3 b) {
+// Returns double: a float return rounded the sphere-plane distance to fp32 (#1934).
+inline __host__ __device__ double dot(double3 a, float3 b) {
     return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
