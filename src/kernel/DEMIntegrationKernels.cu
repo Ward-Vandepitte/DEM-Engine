@@ -3,6 +3,11 @@
 #include <DEM/Defines.h>
 _kernelIncludes_;
 
+// EXT_FORCE_E2_1681: the host refuses to build this file without this marker. Mass and MOI tables are needed at file
+// scope for the persistent external force and torque (#1681 E2).
+_massDefs_;
+_moiDefs_;
+
 // Apply presecibed velocity and report whether the `true' physics should be skipped, rather than added on top of
 // that
 template <typename T1, typename T2, typename T3, typename T4>
@@ -166,22 +171,49 @@ inline __device__ void integrateVelPos(deme::bodyID_t ownerID,
         // in a comment anywhere in this file -- the substitution is a naive textual
         // replace over the whole template, so a key mentioned in prose gets replaced
         // too, and the surrounding comment silently stops being a comment.
+        // Persistent external force and torque, world frame (#1681 E2). Mass and MOI are read only for an owner that
+        // carries a nonzero value, so a mass-less owner with none never divides by zero, and an owner with none adds
+        // exact zeros. The torque is rotated to the body frame with the conjugate quaternion, as the contact torque is.
+        float3 fe = make_float3(0, 0, 0), te = make_float3(0, 0, 0);
+        {
+            const deme::bodyID_t myOwner = ownerID;
+            const float efx = granData->extFX[ownerID];
+            const float efy = granData->extFY[ownerID];
+            const float efz = granData->extFZ[ownerID];
+            if (efx != 0.f || efy != 0.f || efz != 0.f) {
+                float myMass;
+                _massAcqStrat_;
+                fe = make_float3(efx / myMass, efy / myMass, efz / myMass);
+            }
+            float etx = granData->extTX[ownerID];
+            float ety = granData->extTY[ownerID];
+            float etz = granData->extTZ[ownerID];
+            if (etx != 0.f || ety != 0.f || etz != 0.f) {
+                float3 myMOI;
+                _moiAcqStrat_;
+                applyOriQToVector3<float, deme::oriQ_t>(etx, ety, etz, granData->oriQw[ownerID],
+                                                        -granData->oriQx[ownerID], -granData->oriQy[ownerID],
+                                                        -granData->oriQz[ownerID]);
+                te = make_float3(etx / myMOI.x, ety / myMOI.y, etz / myMOI.z);
+            }
+        }
+
         if (!LinVelXPrescribed) {
-            v_update.x = (granData->aX[ownerID] + extra_acc.x + simParams->Gx) * h;
+            v_update.x = (granData->aX[ownerID] + fe.x + extra_acc.x + simParams->Gx) * h;
             _localDampingVX_;
             granData->vX[ownerID] += v_update.x;
         } else {
             old_v.x = granData->vX[ownerID];
         }
         if (!LinVelYPrescribed) {
-            v_update.y = (granData->aY[ownerID] + extra_acc.y + simParams->Gy) * h;
+            v_update.y = (granData->aY[ownerID] + fe.y + extra_acc.y + simParams->Gy) * h;
             _localDampingVY_;
             granData->vY[ownerID] += v_update.y;
         } else {
             old_v.y = granData->vY[ownerID];
         }
         if (!LinVelZPrescribed) {
-            v_update.z = (granData->aZ[ownerID] + extra_acc.z + simParams->Gz) * h;
+            v_update.z = (granData->aZ[ownerID] + fe.z + extra_acc.z + simParams->Gz) * h;
             _localDampingVZ_;
             granData->vZ[ownerID] += v_update.z;
         } else {
@@ -189,21 +221,21 @@ inline __device__ void integrateVelPos(deme::bodyID_t ownerID,
         }
 
         if (!RotVelXPrescribed) {
-            omgBar_update.x = (granData->alphaX[ownerID] + extra_angAcc.x) * h;
+            omgBar_update.x = (granData->alphaX[ownerID] + te.x + extra_angAcc.x) * h;
             _localDampingOX_;
             granData->omgBarX[ownerID] += omgBar_update.x;
         } else {
             old_omgBar.x = granData->omgBarX[ownerID];
         }
         if (!RotVelYPrescribed) {
-            omgBar_update.y = (granData->alphaY[ownerID] + extra_angAcc.y) * h;
+            omgBar_update.y = (granData->alphaY[ownerID] + te.y + extra_angAcc.y) * h;
             _localDampingOY_;
             granData->omgBarY[ownerID] += omgBar_update.y;
         } else {
             old_omgBar.y = granData->omgBarY[ownerID];
         }
         if (!RotVelZPrescribed) {
-            omgBar_update.z = (granData->alphaZ[ownerID] + extra_angAcc.z) * h;
+            omgBar_update.z = (granData->alphaZ[ownerID] + te.z + extra_angAcc.z) * h;
             _localDampingOZ_;
             granData->omgBarZ[ownerID] += omgBar_update.z;
         } else {

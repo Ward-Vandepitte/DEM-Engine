@@ -55,6 +55,12 @@ void DEMDynamicThread::packDataPointers() {
     prevOriQx.bindDevicePointer(&(granData->prevOriQx));
     prevOriQy.bindDevicePointer(&(granData->prevOriQy));
     prevOriQz.bindDevicePointer(&(granData->prevOriQz));
+    extFX.bindDevicePointer(&(granData->extFX));
+    extFY.bindDevicePointer(&(granData->extFY));
+    extFZ.bindDevicePointer(&(granData->extFZ));
+    extTX.bindDevicePointer(&(granData->extTX));
+    extTY.bindDevicePointer(&(granData->extTY));
+    extTZ.bindDevicePointer(&(granData->extTZ));
     omgBarX.bindDevicePointer(&(granData->omgBarX));
     omgBarY.bindDevicePointer(&(granData->omgBarY));
     omgBarZ.bindDevicePointer(&(granData->omgBarZ));
@@ -140,6 +146,12 @@ void DEMDynamicThread::migrateDataToDevice() {
     alphaZ.toDeviceAsync(streamInfo.stream);
     accSpecified.toDeviceAsync(streamInfo.stream);
     angAccSpecified.toDeviceAsync(streamInfo.stream);
+    extFX.toDeviceAsync(streamInfo.stream);
+    extFY.toDeviceAsync(streamInfo.stream);
+    extFZ.toDeviceAsync(streamInfo.stream);
+    extTX.toDeviceAsync(streamInfo.stream);
+    extTY.toDeviceAsync(streamInfo.stream);
+    extTZ.toDeviceAsync(streamInfo.stream);
     idGeometryA.toDeviceAsync(streamInfo.stream);
     idGeometryB.toDeviceAsync(streamInfo.stream);
     contactType.toDeviceAsync(streamInfo.stream);
@@ -228,6 +240,16 @@ void DEMDynamicThread::migrateDeviceModifiableInfoToHost() {
     migrateSphGeoWildcardToHost();
     migrateTriGeoWildcardToHost();
     migrateAnalGeoWildcardToHost();
+    migrateExtForceToHost();
+}
+
+void DEMDynamicThread::migrateExtForceToHost() {
+    extFX.toHost();
+    extFY.toHost();
+    extFZ.toHost();
+    extTX.toHost();
+    extTY.toHost();
+    extTZ.toHost();
 }
 
 void DEMDynamicThread::migrateClumpHighOrderInfoToHost() {
@@ -507,6 +529,12 @@ void DEMDynamicThread::allocateGPUArrays(size_t nOwnerBodies,
     DEME_DUAL_ARRAY_RESIZE(prevOriQx, nOwnerBodies, 0);
     DEME_DUAL_ARRAY_RESIZE(prevOriQy, nOwnerBodies, 0);
     DEME_DUAL_ARRAY_RESIZE(prevOriQz, nOwnerBodies, 0);
+    DEME_DUAL_ARRAY_RESIZE(extFX, nOwnerBodies, 0);
+    DEME_DUAL_ARRAY_RESIZE(extFY, nOwnerBodies, 0);
+    DEME_DUAL_ARRAY_RESIZE(extFZ, nOwnerBodies, 0);
+    DEME_DUAL_ARRAY_RESIZE(extTX, nOwnerBodies, 0);
+    DEME_DUAL_ARRAY_RESIZE(extTY, nOwnerBodies, 0);
+    DEME_DUAL_ARRAY_RESIZE(extTZ, nOwnerBodies, 0);
     DEME_DUAL_ARRAY_RESIZE(vX, nOwnerBodies, 0);
     DEME_DUAL_ARRAY_RESIZE(vY, nOwnerBodies, 0);
     DEME_DUAL_ARRAY_RESIZE(vZ, nOwnerBodies, 0);
@@ -634,6 +662,8 @@ void DEMDynamicThread::allocateGPUArrays(size_t nOwnerBodies,
     DEME_DEVICE_ARRAY_RESIZE(contactType_buffer, buffer_size);
     DEME_DEVICE_ARRAY_RESIZE(contactMapping_buffer, buffer_size);
     */
+    // #1681 E1: owner-array device pointers may have moved; consumers holding E1 handles must re-fetch them.
+    handleGeneration++;
 }
 
 void DEMDynamicThread::registerPolicies(const std::unordered_map<unsigned int, std::string>& template_number_name_map,
@@ -2724,6 +2754,15 @@ void DEMDynamicThread::jitifyKernels(const std::unordered_map<std::string, std::
     }
     // Then integration kernels
     {
+        // The integrator adds the persistent external force and torque (#1681 E2) through DEMDataDT members this
+        // binary declares. A kernel file without them would compile against the new struct and silently drop E2.
+        const std::filesystem::path integ_src = JitHelper::KERNEL_DIR / "DEMIntegrationKernels.cu";
+        if (read_file_to_string(integ_src).find("EXT_FORCE_E2_1681") == std::string::npos) {
+            DEME_ERROR(
+                "Kernel file %s lacks the #1681 external-force hook (sentinel EXT_FORCE_E2_1681). The installed JIT "
+                "kernels do not match this DEME binary; reinstall them together.",
+                integ_src.string().c_str());
+        }
         integrator_kernels = std::make_shared<jitify::Program>(std::move(JitHelper::buildProgram(
             "DEMIntegrationKernels", JitHelper::KERNEL_DIR / "DEMIntegrationKernels.cu", Subs, JitifyOptions)));
     }
@@ -3357,6 +3396,68 @@ void DEMDynamicThread::addOwnerNextStepAngAcc(bodyID_t ownerID, const std::vecto
     alphaY.setVal(streamInfo.stream, RealTupleVectorToYComponentVector<float, float3>(angAcc), ownerID);
     alphaZ.setVal(streamInfo.stream, RealTupleVectorToZComponentVector<float, float3>(angAcc), ownerID);
     syncMemoryTransfer();
+}
+
+void DEMDynamicThread::setOwnerExtForceTorque(bodyID_t ownerID,
+                                              const std::vector<float3>& F,
+                                              const std::vector<float3>& T) {
+    if (F.size() != T.size()) {
+        DEME_ERROR("SetOwnerExtForceTorque: %zu forces but %zu torques; supply one of each per owner.", F.size(),
+                   T.size());
+    }
+    if ((size_t)ownerID + F.size() > (size_t)simParams->nOwnerBodies) {
+        DEME_ERROR("SetOwnerExtForceTorque: owners %zu to %zu requested, but there are only %zu owners.",
+                   (size_t)ownerID, (size_t)ownerID + F.size(), (size_t)simParams->nOwnerBodies);
+    }
+    if (F.empty())
+        return;
+    DEME_GPU_CALL(cudaSetDevice(streamInfo.device));
+    extFX.setVal(streamInfo.stream, RealTupleVectorToXComponentVector<float, float3>(F), ownerID);
+    extFY.setVal(streamInfo.stream, RealTupleVectorToYComponentVector<float, float3>(F), ownerID);
+    extFZ.setVal(streamInfo.stream, RealTupleVectorToZComponentVector<float, float3>(F), ownerID);
+    extTX.setVal(streamInfo.stream, RealTupleVectorToXComponentVector<float, float3>(T), ownerID);
+    extTY.setVal(streamInfo.stream, RealTupleVectorToYComponentVector<float, float3>(T), ownerID);
+    extTZ.setVal(streamInfo.stream, RealTupleVectorToZComponentVector<float, float3>(T), ownerID);
+    syncMemoryTransfer();
+}
+
+void DEMDynamicThread::clearOwnerExtForceTorque() {
+    DEME_GPU_CALL(cudaSetDevice(streamInfo.device));
+    // DualArray overloads operator& to return its device pointer, hence std::addressof
+    for (DualArray<float>* arr : {std::addressof(extFX), std::addressof(extFY), std::addressof(extFZ),
+                                  std::addressof(extTX), std::addressof(extTY), std::addressof(extTZ)}) {
+        std::fill(arr->host(), arr->host() + arr->size(), 0.f);
+        arr->toDeviceAsync(streamInfo.stream);
+    }
+    syncMemoryTransfer();
+}
+
+void DEMDynamicThread::decodeOwnerPositionsFP64(double* d_out) {
+    DEME_GPU_CALL(cudaSetDevice(streamInfo.device));
+    deme::decodeOwnerPositionsFP64(d_out, &simParams, &granData, (size_t)simParams->nOwnerBodies, streamInfo.stream);
+}
+
+std::vector<double3> DEMDynamicThread::getOwnerPosFP64(bodyID_t ownerID, bodyID_t n) {
+    const size_t nOwners = (size_t)simParams->nOwnerBodies;
+    if ((size_t)ownerID + (size_t)n > nOwners) {
+        DEME_ERROR("GetOwnerPositionFP64: owners %zu to %zu requested, but there are only %zu owners.",
+                   (size_t)ownerID, (size_t)ownerID + (size_t)n, nOwners);
+    }
+    std::vector<double3> pos(n);
+    if (n == 0)
+        return pos;
+    DEME_GPU_CALL(cudaSetDevice(streamInfo.device));
+    solverScratchSpace.allocateDualArray("ownerPosFP64", 3 * nOwners * sizeof(double));
+    double* d_buf = (double*)solverScratchSpace.getDualArrayDevice("ownerPosFP64");
+    deme::decodeOwnerPositionsFP64(d_buf, &simParams, &granData, nOwners, streamInfo.stream);
+    solverScratchSpace.syncDualArrayDeviceToHost("ownerPosFP64");
+    const double* h_buf = (const double*)solverScratchSpace.getDualArrayHost("ownerPosFP64");
+    for (bodyID_t i = 0; i < n; i++) {
+        const size_t k = 3 * ((size_t)ownerID + i);
+        pos[i] = make_double3(h_buf[k], h_buf[k + 1], h_buf[k + 2]);
+    }
+    solverScratchSpace.finishUsingDualArray("ownerPosFP64");
+    return pos;
 }
 
 }  // namespace deme

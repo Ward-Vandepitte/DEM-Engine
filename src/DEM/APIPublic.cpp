@@ -693,6 +693,60 @@ void DEMSolver::AddOwnerNextStepAcc(bodyID_t ownerID, const std::vector<float3>&
 void DEMSolver::AddOwnerNextStepAngAcc(bodyID_t ownerID, const std::vector<float3>& angAcc) {
     dT->addOwnerNextStepAngAcc(ownerID, angAcc);
 }
+void DEMSolver::SetOwnerExtForceTorque(bodyID_t ownerID,
+                                       const std::vector<float3>& F,
+                                       const std::vector<float3>& T) {
+    assertSysInit("SetOwnerExtForceTorque");
+    dT->setOwnerExtForceTorque(ownerID, F, T);
+}
+void DEMSolver::ClearOwnerExtForceTorque() {
+    assertSysInit("ClearOwnerExtForceTorque");
+    dT->clearOwnerExtForceTorque();
+}
+DEMDeviceHandles DEMSolver::GetDeviceHandles() {
+    assertSysInit("GetDeviceHandles");
+    DEMDeviceHandles h;
+    h.voxelID = dT->voxelID.device();
+    h.locX = dT->locX.device();
+    h.locY = dT->locY.device();
+    h.locZ = dT->locZ.device();
+    h.oriQw = dT->oriQw.device();
+    h.oriQx = dT->oriQx.device();
+    h.oriQy = dT->oriQy.device();
+    h.oriQz = dT->oriQz.device();
+    h.vX = dT->vX.device();
+    h.vY = dT->vY.device();
+    h.vZ = dT->vZ.device();
+    h.omgBarX = dT->omgBarX.device();
+    h.omgBarY = dT->omgBarY.device();
+    h.omgBarZ = dT->omgBarZ.device();
+    h.extFX = dT->extFX.device();
+    h.extFY = dT->extFY.device();
+    h.extFZ = dT->extFZ.device();
+    h.extTX = dT->extTX.device();
+    h.extTY = dT->extTY.device();
+    h.extTZ = dT->extTZ.device();
+    h.nOwners = (size_t)dT->simParams->nOwnerBodies;
+    h.l = dT->simParams->l;
+    h.voxelSize = dT->simParams->voxelSize;
+    h.LBFX = dT->simParams->LBFX;
+    h.LBFY = dT->simParams->LBFY;
+    h.LBFZ = dT->simParams->LBFZ;
+    h.nvXp2 = dT->simParams->nvXp2;
+    h.nvYp2 = dT->simParams->nvYp2;
+    h.stream = dT->streamInfo.stream;
+    h.device = dT->streamInfo.device;
+    h.generation = dT->handleGeneration;
+    return h;
+}
+void DEMSolver::DecodeOwnerPositionsFP64(double* d_out) {
+    assertSysInit("DecodeOwnerPositionsFP64");
+    dT->decodeOwnerPositionsFP64(d_out);
+}
+std::vector<double3> DEMSolver::GetOwnerPositionFP64(bodyID_t ownerID, bodyID_t n) {
+    assertSysInit("GetOwnerPositionFP64");
+    return dT->getOwnerPosFP64(ownerID, n);
+}
 void DEMSolver::SetOwnerPosition(bodyID_t ownerID, const std::vector<float3>& pos) {
     dT->setOwnerPos(ownerID, pos);
 }

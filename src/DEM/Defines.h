@@ -382,6 +382,16 @@ struct DEMDataDT {
     oriQ_t* prevOriQx;
     oriQ_t* prevOriQy;
     oriQ_t* prevOriQz;
+
+    // Persistent per-owner external force and torque, world frame (#1681 E2). The integrator adds F/m and the
+    // body-frame T/I every step until they are overwritten or cleared; they are never stored in the acceleration
+    // arrays. Kept last, after the #1913 fields, so the rest of the layout is unchanged.
+    float* extFX;
+    float* extFY;
+    float* extFZ;
+    float* extTX;
+    float* extTY;
+    float* extTZ;
 };
 
 // A struct that holds pointers to data arrays that kT uses

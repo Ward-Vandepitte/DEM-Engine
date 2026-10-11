@@ -181,6 +181,18 @@ class DEMDynamicThread {
     DualArray<oriQ_t> prevOriQx = DualArray<oriQ_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
     DualArray<oriQ_t> prevOriQy = DualArray<oriQ_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
     DualArray<oriQ_t> prevOriQz = DualArray<oriQ_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+
+    // Persistent external force and torque per owner, world frame (#1681 E2)
+    DualArray<float> extFX = DualArray<float>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<float> extFY = DualArray<float>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<float> extFZ = DualArray<float>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<float> extTX = DualArray<float>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<float> extTY = DualArray<float>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<float> extTZ = DualArray<float>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+
+    // Bumped every time allocateGPUArrays runs, i.e. whenever owner-array device pointers may have moved (#1681 E1).
+    // Never bumped inside DoDynamics: owner arrays do not move there.
+    uint64_t handleGeneration = 0;
     // First owner index the next seedReadbackPose() seeds: 0 after initGPUArrays, the old owner count after
     // updateClumpMeshArrays (existing owners keep the pose their last forces came from).
     size_t m_prevSeedFrom = 0;
@@ -404,6 +416,12 @@ class DEMDynamicThread {
     void addOwnerNextStepAcc(bodyID_t ownerID, const std::vector<float3>& acc);
     /// @brief Add an extra angular acceleration to consecutive owners for the next time step.
     void addOwnerNextStepAngAcc(bodyID_t ownerID, const std::vector<float3>& angAcc);
+    // #1681 E2: persistent external force/torque (world frame). Writes the host copy and the device copy.
+    void setOwnerExtForceTorque(bodyID_t ownerID, const std::vector<float3>& F, const std::vector<float3>& T);
+    void clearOwnerExtForceTorque();
+    // #1681 E1: fp64 owner positions decoded on the device into a device buffer of 3*nOwners doubles (x, y, z).
+    void decodeOwnerPositionsFP64(double* d_out);
+    std::vector<double3> getOwnerPosFP64(bodyID_t ownerID, bodyID_t n);
 
     /// Rewrite the relative positions of the flattened triangle soup, starting from `start', using triangle nodal
     /// positions in `triangles'.
@@ -779,6 +797,8 @@ class DEMDynamicThread {
     void migrateAnalGeoWildcardToHost();
     void migrateContactInfoToHost();
     void migrateDeviceModifiableInfoToHost();
+    // #1681 E2: a consumer may write the external force arrays on the device, so their host copy can be stale
+    void migrateExtForceToHost();
 
 };  // dT ends
 

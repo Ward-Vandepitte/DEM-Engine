@@ -48,6 +48,46 @@ class DEMTracker;
 //////////////////////////////////////////////////////////////
 
 /// Main DEM-Engine solver.
+/// @brief Device handles for an external CUDA code coupled to the dynamic thread (#1681 E1).
+/// Contract: pointers are valid only for the generation they were fetched at; re-fetch when `generation` changes
+/// (Initialize and UpdateClumps bump it; DoDynamics never does). Touch them only between DoDynamics calls, on
+/// `device`, and synchronise your own stream before the next DoDynamics: the dynamic thread's stream is idle and
+/// synchronised when DoDynamics returns, but nothing orders a foreign stream against it. Work issued on the legacy
+/// default stream also waits on the kinematic thread's blocking stream. Contact arrays are not exposed: they can
+/// move inside DoDynamics.
+struct DEMDeviceHandles {
+    voxelID_t* voxelID = nullptr;
+    subVoxelPos_t* locX = nullptr;
+    subVoxelPos_t* locY = nullptr;
+    subVoxelPos_t* locZ = nullptr;
+    oriQ_t* oriQw = nullptr;
+    oriQ_t* oriQx = nullptr;
+    oriQ_t* oriQy = nullptr;
+    oriQ_t* oriQz = nullptr;
+    float* vX = nullptr;
+    float* vY = nullptr;
+    float* vZ = nullptr;
+    float* omgBarX = nullptr;  // body frame
+    float* omgBarY = nullptr;
+    float* omgBarZ = nullptr;
+    float* extFX = nullptr;  // persistent external force, world frame (E2)
+    float* extFY = nullptr;
+    float* extFZ = nullptr;
+    float* extTX = nullptr;  // persistent external torque, world frame (E2)
+    float* extTY = nullptr;
+    float* extTZ = nullptr;
+    size_t nOwners = 0;
+    // Position decode, as the integrator does it: X = voxelX * voxelSize + locX * l + (double)LBFX, with voxelX the
+    // low nvXp2 bits of voxelID, voxelY the next nvYp2 bits, voxelZ the rest
+    double l = 0;
+    double voxelSize = 0;
+    float LBFX = 0, LBFY = 0, LBFZ = 0;
+    unsigned int nvXp2 = 0, nvYp2 = 0;
+    cudaStream_t stream = nullptr;
+    int device = 0;
+    uint64_t generation = 0;
+};
+
 class DEMSolver {
   public:
     /// Default constructor: scans available GPUs and uses at most 2.
@@ -504,6 +544,19 @@ class DEMSolver {
     /// @param acc The extra angular acceleration to add. N (the size of this vector) elements will be modified based on
     /// its values.
     void AddOwnerNextStepAngAcc(bodyID_t ownerID, const std::vector<float3>& angAcc);
+
+    /// @brief Set a persistent external force and torque (world frame, about the centre of mass) on consecutive owners
+    /// (#1681 E2). They act in every step, added in the integrator like gravity, until overwritten or cleared. They
+    /// are not stored in the acceleration arrays, so GetOwnerAcc stays contact-only.
+    void SetOwnerExtForceTorque(bodyID_t ownerID, const std::vector<float3>& F, const std::vector<float3>& T);
+    /// @brief Zero the persistent external force and torque of every owner (#1681 E2).
+    void ClearOwnerExtForceTorque();
+    /// @brief Device handles for an external CUDA code (#1681 E1). See DEMDeviceHandles for the contract.
+    DEMDeviceHandles GetDeviceHandles();
+    /// @brief Decode all owner positions in fp64 on the device into d_out (3*nOwners doubles, x y z interleaved).
+    void DecodeOwnerPositionsFP64(double* d_out);
+    /// @brief Owner positions in fp64, decoded on the device and copied to the host (#1681 E1).
+    std::vector<double3> GetOwnerPositionFP64(bodyID_t ownerID, bodyID_t n = 1);
 
     /// @brief Rewrite the relative positions of the flattened triangle soup.
     void SetTriNodeRelPos(size_t owner, size_t triID, const std::vector<float3>& new_nodes);

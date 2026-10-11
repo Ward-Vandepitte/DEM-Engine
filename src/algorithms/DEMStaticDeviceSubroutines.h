@@ -132,6 +132,13 @@ void getContactForcesConcerningOwners(float3* d_points,
                                       bool torque_in_local,
                                       cudaStream_t& this_stream);
 
+// #1681 E1: interleaved fp64 owner positions (x, y, z per owner) into a device buffer of 3*n doubles
+void decodeOwnerPositionsFP64(double* d_out,
+                              DEMSimParams* simParams,
+                              DEMDataDT* granData,
+                              size_t n,
+                              cudaStream_t& this_stream);
+
 }  // namespace deme
 
 #endif

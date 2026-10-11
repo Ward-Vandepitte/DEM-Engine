@@ -87,6 +87,9 @@ PYBIND11_MODULE(DEME, obj) {
     // normals and torques at the pose that produced the force. Binaries without this attribute report them at the
     // post-integration pose; callers test it with getattr(DEME, "READBACK_AT_FORCE_POSE", 0).
     obj.attr("READBACK_AT_FORCE_POSE") = 1;
+    // Capability flag (#1681 E1/E2): persistent external force/torque (SetOwnerExtForceTorque), device handles
+    // (GetDeviceHandles) and fp64 owner positions (GetOwnerPositionFP64). Test with getattr(DEME, "EXT_FORCE_E2", 0).
+    obj.attr("EXT_FORCE_E2") = 1;
     // Obtaining the location of python's site-packages dynamically and setting it
     // as path prefix
 
@@ -1181,6 +1184,68 @@ PYBIND11_MODULE(DEME, obj) {
              "Add an extra acceleration to a owner for the next time step.")
         .def("AddOwnerNextStepAngAcc", &deme::DEMSolver::AddOwnerNextStepAngAcc,
              " Add an extra angular acceleration to a owner for the next time step.")
+        .def("SetOwnerExtForceTorque", &deme::DEMSolver::SetOwnerExtForceTorque,
+             "Set a persistent external force and torque (world frame) on consecutive owners; they act every step "
+             "until overwritten or cleared (#1681 E2).",
+             py::arg("ownerID"), py::arg("F"), py::arg("T"))
+        .def("ClearOwnerExtForceTorque", &deme::DEMSolver::ClearOwnerExtForceTorque,
+             "Zero the persistent external force and torque of every owner (#1681 E2).")
+        .def(
+            "GetDeviceHandles",
+            [](deme::DEMSolver& self) {
+                const deme::DEMDeviceHandles h = self.GetDeviceHandles();
+                py::dict d;
+                d["voxelID"] = reinterpret_cast<uintptr_t>(h.voxelID);
+                d["locX"] = reinterpret_cast<uintptr_t>(h.locX);
+                d["locY"] = reinterpret_cast<uintptr_t>(h.locY);
+                d["locZ"] = reinterpret_cast<uintptr_t>(h.locZ);
+                d["oriQw"] = reinterpret_cast<uintptr_t>(h.oriQw);
+                d["oriQx"] = reinterpret_cast<uintptr_t>(h.oriQx);
+                d["oriQy"] = reinterpret_cast<uintptr_t>(h.oriQy);
+                d["oriQz"] = reinterpret_cast<uintptr_t>(h.oriQz);
+                d["vX"] = reinterpret_cast<uintptr_t>(h.vX);
+                d["vY"] = reinterpret_cast<uintptr_t>(h.vY);
+                d["vZ"] = reinterpret_cast<uintptr_t>(h.vZ);
+                d["omgBarX"] = reinterpret_cast<uintptr_t>(h.omgBarX);
+                d["omgBarY"] = reinterpret_cast<uintptr_t>(h.omgBarY);
+                d["omgBarZ"] = reinterpret_cast<uintptr_t>(h.omgBarZ);
+                d["extFX"] = reinterpret_cast<uintptr_t>(h.extFX);
+                d["extFY"] = reinterpret_cast<uintptr_t>(h.extFY);
+                d["extFZ"] = reinterpret_cast<uintptr_t>(h.extFZ);
+                d["extTX"] = reinterpret_cast<uintptr_t>(h.extTX);
+                d["extTY"] = reinterpret_cast<uintptr_t>(h.extTY);
+                d["extTZ"] = reinterpret_cast<uintptr_t>(h.extTZ);
+                d["nOwners"] = h.nOwners;
+                d["l"] = h.l;
+                d["voxelSize"] = h.voxelSize;
+                d["LBFX"] = h.LBFX;
+                d["LBFY"] = h.LBFY;
+                d["LBFZ"] = h.LBFZ;
+                d["nvXp2"] = h.nvXp2;
+                d["nvYp2"] = h.nvYp2;
+                d["stream"] = reinterpret_cast<uintptr_t>(h.stream);
+                d["device"] = h.device;
+                d["generation"] = h.generation;
+                return d;
+            },
+            "Device pointers (as integers), stream, device and generation of the dynamic thread's owner arrays "
+            "(#1681 E1). Valid only for the generation they were fetched at.")
+        .def(
+            "DecodeOwnerPositionsFP64",
+            [](deme::DEMSolver& self, uintptr_t d_out) { self.DecodeOwnerPositionsFP64(reinterpret_cast<double*>(d_out)); },
+            "Decode all owner positions in fp64 into a device buffer of 3*nOwners doubles (#1681 E1).", py::arg("d_out"))
+        .def(
+            "GetOwnerPositionFP64",
+            [](deme::DEMSolver& self, deme::bodyID_t ownerID, deme::bodyID_t n) {
+                const std::vector<double3> pos = self.GetOwnerPositionFP64(ownerID, n);
+                std::vector<std::vector<double>> out;
+                out.reserve(pos.size());
+                for (const double3& p : pos)
+                    out.push_back({p.x, p.y, p.z});
+                return out;
+            },
+            "Positions of n consecutive owners in fp64, decoded on the device (#1681 E1).", py::arg("ownerID"),
+            py::arg("n") = 1)
         .def("DisableContactBetweenFamilies", &deme::DEMSolver::DisableContactBetweenFamilies,
              "Instruct the solver that the 2 input families should not have contacts (a.k.a. ignored, if such a pair "
              "is encountered in contact detection). These 2 families can be the same (which means no contact within "

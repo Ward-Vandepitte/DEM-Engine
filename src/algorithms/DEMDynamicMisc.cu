@@ -119,4 +119,33 @@ void getContactForcesConcerningOwners(float3* d_points,
     DEME_GPU_CALL(cudaStreamSynchronize(this_stream));
 }
 
+// #1681 E1: owner positions in fp64, decoded exactly as the integrator decodes them (voxel + sub-voxel in double, plus
+// the LBF corner promoted to double). Output is interleaved x, y, z.
+__global__ void decodeOwnerPositionsFP64_impl(double* d_out, DEMSimParams* simParams, DEMDataDT* granData, size_t n) {
+    size_t ownerID = blockIdx.x * blockDim.x + threadIdx.x;
+    if (ownerID < n) {
+        double X, Y, Z;
+        voxelIDToPosition<double, voxelID_t, subVoxelPos_t>(
+            X, Y, Z, granData->voxelID[ownerID], granData->locX[ownerID], granData->locY[ownerID],
+            granData->locZ[ownerID], simParams->nvXp2, simParams->nvYp2, simParams->voxelSize, simParams->l);
+        d_out[3 * ownerID] = X + (double)simParams->LBFX;
+        d_out[3 * ownerID + 1] = Y + (double)simParams->LBFY;
+        d_out[3 * ownerID + 2] = Z + (double)simParams->LBFZ;
+    }
+}
+
+void decodeOwnerPositionsFP64(double* d_out,
+                              DEMSimParams* simParams,
+                              DEMDataDT* granData,
+                              size_t n,
+                              cudaStream_t& this_stream) {
+    if (n == 0)
+        return;
+    size_t blocks_needed = (n + DEME_MAX_THREADS_PER_BLOCK - 1) / DEME_MAX_THREADS_PER_BLOCK;
+    decodeOwnerPositionsFP64_impl<<<blocks_needed, DEME_MAX_THREADS_PER_BLOCK, 0, this_stream>>>(d_out, simParams,
+                                                                                                 granData, n);
+    DEME_GPU_CALL(cudaGetLastError());
+    DEME_GPU_CALL(cudaStreamSynchronize(this_stream));
+}
+
 }  // namespace deme
