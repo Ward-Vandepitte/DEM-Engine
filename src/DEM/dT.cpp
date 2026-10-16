@@ -388,7 +388,7 @@ void DEMDynamicThread::setSimParams(unsigned char nvXp2,
                                     float3 LBFPoint,
                                     float3 user_box_min,
                                     float3 user_box_max,
-                                    float3 G,
+                                    double3 G,
                                     double ts_size,
                                     float expand_factor,
                                     float approx_max_vel,
@@ -808,11 +808,11 @@ void DEMDynamicThread::populateEntityArrays(const std::vector<std::shared_ptr<DE
             // Now a ref to xyz
             const std::vector<float3>& input_clump_xyz = a_batch->xyz;
             // Now a ref to vel
-            const std::vector<float3>& input_clump_vel = a_batch->vel;
+            const std::vector<double3>& input_clump_vel = a_batch->vel;
             // Now a ref to quaternion
             const std::vector<float4>& input_clump_oriQ = a_batch->oriQ;
             // Now a ref to angular velocity
-            const std::vector<float3>& input_clump_angVel = a_batch->angVel;
+            const std::vector<double3>& input_clump_angVel = a_batch->angVel;
             // For family numbers, we check if the user has explicitly set them. If not, send a warning.
             if (!(a_batch->family_isSpecified)) {
                 pop_family_msg = true;
@@ -2154,12 +2154,13 @@ inline void DEMDynamicThread::sendToTheirBuffer() {
 
     if (deme::wedgeTraceOn()) {
         const size_t nOwn = simParams->nOwnerBodies;
-        std::vector<float> qw(nOwn), qx(nOwn), qy(nOwn), qz(nOwn), omg(nOwn), alp(nOwn);
+        std::vector<float> qw(nOwn), qx(nOwn), qy(nOwn), qz(nOwn), alp(nOwn);
+        std::vector<vel_t> omg(nOwn);
         DEME_GPU_CALL(cudaMemcpy(qw.data(), granData->oriQw, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
         DEME_GPU_CALL(cudaMemcpy(qx.data(), granData->oriQx, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
         DEME_GPU_CALL(cudaMemcpy(qy.data(), granData->oriQy, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
         DEME_GPU_CALL(cudaMemcpy(qz.data(), granData->oriQz, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
-        DEME_GPU_CALL(cudaMemcpy(omg.data(), granData->omgBarX, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
+        DEME_GPU_CALL(cudaMemcpy(omg.data(), granData->omgBarX, sizeof(vel_t) * nOwn, cudaMemcpyDeviceToHost));
         DEME_GPU_CALL(cudaMemcpy(alp.data(), granData->alphaX, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
         size_t nanQ = 0, zeroQ = 0, nanOmg = 0, nanAlp = 0;
         long firstAlpIdx[6] = {-1, -1, -1, -1, -1, -1};
@@ -2363,10 +2364,19 @@ inline void DEMDynamicThread::calculateForces() {
 inline void DEMDynamicThread::integrateOwnerMotions() {
     size_t blocks_needed_for_clumps =
         (simParams->nOwnerBodies + DEME_NUM_BODIES_PER_BLOCK - 1) / DEME_NUM_BODIES_PER_BLOCK;
-    integrator_kernels->kernel("integrateOwners")
-        .instantiate()
-        .configure(dim3(blocks_needed_for_clumps), dim3(DEME_NUM_BODIES_PER_BLOCK), 0, streamInfo.stream)
-        .launch(&simParams, &granData);
+    // #1646: jitify returns the launch result instead of raising. A launch that fails (e.g. too many registers for
+    // the block size) leaves every owner unintegrated while sim time still advances, so it must be checked here.
+    const CUresult launch_res = integrator_kernels->kernel("integrateOwners")
+                                    .instantiate()
+                                    .configure(dim3(blocks_needed_for_clumps), dim3(DEME_NUM_BODIES_PER_BLOCK), 0,
+                                               streamInfo.stream)
+                                    .launch(&simParams, &granData);
+    if (launch_res != CUDA_SUCCESS) {
+        const char* err_name = nullptr;
+        cuGetErrorName(launch_res, &err_name);
+        DEME_ERROR("integrateOwners failed to launch (%s, %d threads per block). The owners were NOT integrated.",
+                   err_name ? err_name : "unknown CUresult", (int)DEME_NUM_BODIES_PER_BLOCK);
+    }
     DEME_GPU_CALL(cudaStreamSynchronize(streamInfo.stream));
 }
 
@@ -2760,6 +2770,13 @@ void DEMDynamicThread::jitifyKernels(const std::unordered_map<std::string, std::
         if (read_file_to_string(integ_src).find("EXT_FORCE_E2_1681") == std::string::npos) {
             DEME_ERROR(
                 "Kernel file %s lacks the #1681 external-force hook (sentinel EXT_FORCE_E2_1681). The installed JIT "
+                "kernels do not match this DEME binary; reinstall them together.",
+                integ_src.string().c_str());
+        }
+        // #1646: the same for the fp64 velocity. The kernel's static_asserts then check the struct widths.
+        if (read_file_to_string(integ_src).find("FP64_VEL_1646") == std::string::npos) {
+            DEME_ERROR(
+                "Kernel file %s lacks the #1646 fp64 velocity update (sentinel FP64_VEL_1646). The installed JIT "
                 "kernels do not match this DEME binary; reinstall them together.",
                 integ_src.string().c_str());
         }
@@ -3311,9 +3328,9 @@ std::vector<unsigned int> DEMDynamicThread::getOwnerFamily(bodyID_t ownerID, bod
 }
 
 void DEMDynamicThread::setOwnerAngVel(bodyID_t ownerID, const std::vector<float3>& angVel) {
-    omgBarX.setVal(streamInfo.stream, RealTupleVectorToXComponentVector<float, float3>(angVel), ownerID);
-    omgBarY.setVal(streamInfo.stream, RealTupleVectorToYComponentVector<float, float3>(angVel), ownerID);
-    omgBarZ.setVal(streamInfo.stream, RealTupleVectorToZComponentVector<float, float3>(angVel), ownerID);
+    omgBarX.setVal(streamInfo.stream, RealTupleVectorToXComponentVector<vel_t, float3>(angVel), ownerID);
+    omgBarY.setVal(streamInfo.stream, RealTupleVectorToYComponentVector<vel_t, float3>(angVel), ownerID);
+    omgBarZ.setVal(streamInfo.stream, RealTupleVectorToZComponentVector<vel_t, float3>(angVel), ownerID);
     syncMemoryTransfer();
 }
 
@@ -3347,9 +3364,66 @@ void DEMDynamicThread::setOwnerOriQ(bodyID_t ownerID, const std::vector<float4>&
 }
 
 void DEMDynamicThread::setOwnerVel(bodyID_t ownerID, const std::vector<float3>& vel) {
-    vX.setVal(streamInfo.stream, RealTupleVectorToXComponentVector<float, float3>(vel), ownerID);
-    vY.setVal(streamInfo.stream, RealTupleVectorToYComponentVector<float, float3>(vel), ownerID);
-    vZ.setVal(streamInfo.stream, RealTupleVectorToZComponentVector<float, float3>(vel), ownerID);
+    vX.setVal(streamInfo.stream, RealTupleVectorToXComponentVector<vel_t, float3>(vel), ownerID);
+    vY.setVal(streamInfo.stream, RealTupleVectorToYComponentVector<vel_t, float3>(vel), ownerID);
+    vZ.setVal(streamInfo.stream, RealTupleVectorToZComponentVector<vel_t, float3>(vel), ownerID);
+    syncMemoryTransfer();
+}
+
+// #1646 fp64 velocity: full-precision access to the vel_t arrays, and a position setter that encodes a host double
+// exactly as getOwnerPosFP64 decodes it.
+std::vector<double3> DEMDynamicThread::getOwnerVelFP64(bodyID_t ownerID, bodyID_t n) {
+    std::vector<double3> vel(n);
+    auto X = vX.getVal(ownerID, n);
+    auto Y = vY.getVal(ownerID, n);
+    auto Z = vZ.getVal(ownerID, n);
+    for (bodyID_t i = 0; i < n; i++) {
+        vel[i] = make_double3(X[i], Y[i], Z[i]);
+    }
+    return vel;
+}
+
+std::vector<double3> DEMDynamicThread::getOwnerAngVelFP64(bodyID_t ownerID, bodyID_t n) {
+    std::vector<double3> angVel(n);
+    auto X = omgBarX.getVal(ownerID, n);
+    auto Y = omgBarY.getVal(ownerID, n);
+    auto Z = omgBarZ.getVal(ownerID, n);
+    for (bodyID_t i = 0; i < n; i++) {
+        angVel[i] = make_double3(X[i], Y[i], Z[i]);
+    }
+    return angVel;
+}
+
+void DEMDynamicThread::setOwnerVelFP64(bodyID_t ownerID, const std::vector<double3>& vel) {
+    vX.setVal(streamInfo.stream, RealTupleVectorToXComponentVector<vel_t, double3>(vel), ownerID);
+    vY.setVal(streamInfo.stream, RealTupleVectorToYComponentVector<vel_t, double3>(vel), ownerID);
+    vZ.setVal(streamInfo.stream, RealTupleVectorToZComponentVector<vel_t, double3>(vel), ownerID);
+    syncMemoryTransfer();
+}
+
+void DEMDynamicThread::setOwnerAngVelFP64(bodyID_t ownerID, const std::vector<double3>& angVel) {
+    omgBarX.setVal(streamInfo.stream, RealTupleVectorToXComponentVector<vel_t, double3>(angVel), ownerID);
+    omgBarY.setVal(streamInfo.stream, RealTupleVectorToYComponentVector<vel_t, double3>(angVel), ownerID);
+    omgBarZ.setVal(streamInfo.stream, RealTupleVectorToZComponentVector<vel_t, double3>(angVel), ownerID);
+    syncMemoryTransfer();
+}
+
+void DEMDynamicThread::setOwnerPosFP64(bodyID_t ownerID, const std::vector<double3>& pos) {
+    std::vector<voxelID_t> vID(pos.size());
+    std::vector<subVoxelPos_t> subIDx(pos.size()), subIDy(pos.size()), subIDz(pos.size());
+    for (size_t i = 0; i < pos.size(); i++) {
+        // Relative to the LBF point, in double, as the integrator does it
+        double X = pos[i].x - (double)simParams->LBFX;
+        double Y = pos[i].y - (double)simParams->LBFY;
+        double Z = pos[i].z - (double)simParams->LBFZ;
+        positionToVoxelID<voxelID_t, subVoxelPos_t, double>(vID[i], subIDx[i], subIDy[i], subIDz[i], X, Y, Z,
+                                                            simParams->nvXp2, simParams->nvYp2, simParams->voxelSize,
+                                                            simParams->l);
+    }
+    voxelID.setVal(streamInfo.stream, vID, ownerID);
+    locX.setVal(streamInfo.stream, subIDx, ownerID);
+    locY.setVal(streamInfo.stream, subIDy, ownerID);
+    locZ.setVal(streamInfo.stream, subIDz, ownerID);
     syncMemoryTransfer();
 }
 

@@ -747,6 +747,26 @@ std::vector<double3> DEMSolver::GetOwnerPositionFP64(bodyID_t ownerID, bodyID_t 
     assertSysInit("GetOwnerPositionFP64");
     return dT->getOwnerPosFP64(ownerID, n);
 }
+std::vector<double3> DEMSolver::GetOwnerVelocityFP64(bodyID_t ownerID, bodyID_t n) {
+    assertSysInit("GetOwnerVelocityFP64");
+    return dT->getOwnerVelFP64(ownerID, n);
+}
+std::vector<double3> DEMSolver::GetOwnerAngVelFP64(bodyID_t ownerID, bodyID_t n) {
+    assertSysInit("GetOwnerAngVelFP64");
+    return dT->getOwnerAngVelFP64(ownerID, n);
+}
+void DEMSolver::SetOwnerVelocityFP64(bodyID_t ownerID, const std::vector<double3>& vel) {
+    assertSysInit("SetOwnerVelocityFP64");
+    dT->setOwnerVelFP64(ownerID, vel);
+}
+void DEMSolver::SetOwnerAngVelFP64(bodyID_t ownerID, const std::vector<double3>& angVel) {
+    assertSysInit("SetOwnerAngVelFP64");
+    dT->setOwnerAngVelFP64(ownerID, angVel);
+}
+void DEMSolver::SetOwnerPositionFP64(bodyID_t ownerID, const std::vector<double3>& pos) {
+    assertSysInit("SetOwnerPositionFP64");
+    dT->setOwnerPosFP64(ownerID, pos);
+}
 void DEMSolver::SetOwnerPosition(bodyID_t ownerID, const std::vector<float3>& pos) {
     dT->setOwnerPos(ownerID, pos);
 }

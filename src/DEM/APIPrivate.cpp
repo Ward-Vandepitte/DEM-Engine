@@ -2199,6 +2199,9 @@ inline void DEMSolver::equipSimParams(std::unordered_map<std::string, std::strin
     strMap["_nvXp2_"] = std::to_string(nvXp2);
     strMap["_nvYp2_"] = std::to_string(nvYp2);
     strMap["_nvZp2_"] = std::to_string(nvZp2);
+    // #1646: struct widths the JIT-compiled Defines.h must reproduce (static_asserts in DEMIntegrationKernels.cu)
+    strMap["_velBytes_"] = std::to_string(sizeof(vel_t));
+    strMap["_simParamsBytes_"] = std::to_string(sizeof(DEMSimParams));
 
     // #1912: hex literals, exact by definition. positionToVoxelID needs voxelSize/l == 2^16 bit-for-bit in the
     // kernels, or its uint16 sub-voxel position wraps and bodies drop one voxel edge.

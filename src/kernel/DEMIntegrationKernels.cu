@@ -8,6 +8,12 @@ _kernelIncludes_;
 _massDefs_;
 _moiDefs_;
 
+// FP64_VEL_1646: the host refuses to build this file without this marker. Owner velocity and angular velocity are
+// vel_t (double) arrays, and the update below runs in double. The asserts catch a JIT tree whose Defines.h does not
+// match the binary (a stale float tree would read every velocity, and every simParams field after G, wrongly).
+static_assert(sizeof(*(((deme::DEMDataDT*)0)->vX)) == _velBytes_, "DEMDataDT velocity width differs from the binary");
+static_assert(sizeof(deme::DEMSimParams) == _simParamsBytes_, "DEMSimParams layout differs from the binary");
+
 // Apply presecibed velocity and report whether the `true' physics should be skipped, rather than added on top of
 // that
 template <typename T1, typename T2, typename T3, typename T4>
@@ -105,10 +111,10 @@ inline __device__ void applyAddedAcceleration(T1& accX,
 inline __device__ void integrateVelPos(deme::bodyID_t ownerID,
                                        deme::DEMSimParams* simParams,
                                        deme::DEMDataDT* granData,
-                                       float3& v,
-                                       float3& omgBar,
-                                       float h,
-                                       float t) {
+                                       double3& v,
+                                       double3& omgBar,
+                                       double h,
+                                       double t) {
     // Acquisition phase...
     deme::family_t family_code = granData->familyID[ownerID];
     bool LinVelXPrescribed = false, LinVelYPrescribed = false, LinVelZPrescribed = false, RotVelXPrescribed = false,
@@ -116,8 +122,9 @@ inline __device__ void integrateVelPos(deme::bodyID_t ownerID,
     bool LinXPrescribed = false, LinYPrescribed = false, LinZPrescribed = false, RotPrescribed = false;
     double X, Y, Z;
     // Keep tab of the old... we'll need that
-    float3 old_v = make_float3(granData->vX[ownerID], granData->vY[ownerID], granData->vZ[ownerID]);
-    float3 old_omgBar = make_float3(granData->omgBarX[ownerID], granData->omgBarY[ownerID], granData->omgBarZ[ownerID]);
+    double3 old_v = make_double3(granData->vX[ownerID], granData->vY[ownerID], granData->vZ[ownerID]);
+    double3 old_omgBar =
+        make_double3(granData->omgBarX[ownerID], granData->omgBarY[ownerID], granData->omgBarZ[ownerID]);
 
     {
         // Now XYZ gets the old position. We can write them directly back, then it is equivalent to being LinPrescribed.
@@ -149,7 +156,9 @@ inline __device__ void integrateVelPos(deme::bodyID_t ownerID,
     {
         // User's addition of accelerations won't affect acc arrays in global memory; that is, if the user query the
         // contact acceleration, still they don't get the part they applied in this acc prescription
-        float3 v_update = make_float3(0, 0, 0), omgBar_update = make_float3(0, 0, 0);
+        // #1646: the velocity increment is accumulated in double; the contact, external and added accelerations are
+        // recomputed every step, so they stay float and are widened here.
+        double3 v_update = make_double3(0, 0, 0), omgBar_update = make_double3(0, 0, 0);
         float3 extra_acc = make_float3(0, 0, 0), extra_angAcc = make_float3(0, 0, 0);
         applyAddedAcceleration(extra_acc.x, extra_acc.y, extra_acc.z, extra_angAcc.x, extra_angAcc.y, extra_angAcc.z, X,
                                Y, Z, granData->oriQw[ownerID], granData->oriQx[ownerID], granData->oriQy[ownerID],
@@ -199,21 +208,21 @@ inline __device__ void integrateVelPos(deme::bodyID_t ownerID,
         }
 
         if (!LinVelXPrescribed) {
-            v_update.x = (granData->aX[ownerID] + fe.x + extra_acc.x + simParams->Gx) * h;
+            v_update.x = ((double)granData->aX[ownerID] + (double)fe.x + (double)extra_acc.x + simParams->Gx) * h;
             _localDampingVX_;
             granData->vX[ownerID] += v_update.x;
         } else {
             old_v.x = granData->vX[ownerID];
         }
         if (!LinVelYPrescribed) {
-            v_update.y = (granData->aY[ownerID] + fe.y + extra_acc.y + simParams->Gy) * h;
+            v_update.y = ((double)granData->aY[ownerID] + (double)fe.y + (double)extra_acc.y + simParams->Gy) * h;
             _localDampingVY_;
             granData->vY[ownerID] += v_update.y;
         } else {
             old_v.y = granData->vY[ownerID];
         }
         if (!LinVelZPrescribed) {
-            v_update.z = (granData->aZ[ownerID] + fe.z + extra_acc.z + simParams->Gz) * h;
+            v_update.z = ((double)granData->aZ[ownerID] + (double)fe.z + (double)extra_acc.z + simParams->Gz) * h;
             _localDampingVZ_;
             granData->vZ[ownerID] += v_update.z;
         } else {
@@ -221,21 +230,21 @@ inline __device__ void integrateVelPos(deme::bodyID_t ownerID,
         }
 
         if (!RotVelXPrescribed) {
-            omgBar_update.x = (granData->alphaX[ownerID] + te.x + extra_angAcc.x) * h;
+            omgBar_update.x = ((double)granData->alphaX[ownerID] + (double)te.x + (double)extra_angAcc.x) * h;
             _localDampingOX_;
             granData->omgBarX[ownerID] += omgBar_update.x;
         } else {
             old_omgBar.x = granData->omgBarX[ownerID];
         }
         if (!RotVelYPrescribed) {
-            omgBar_update.y = (granData->alphaY[ownerID] + te.y + extra_angAcc.y) * h;
+            omgBar_update.y = ((double)granData->alphaY[ownerID] + (double)te.y + (double)extra_angAcc.y) * h;
             _localDampingOY_;
             granData->omgBarY[ownerID] += omgBar_update.y;
         } else {
             old_omgBar.y = granData->omgBarY[ownerID];
         }
         if (!RotVelZPrescribed) {
-            omgBar_update.z = (granData->alphaZ[ownerID] + te.z + extra_angAcc.z) * h;
+            omgBar_update.z = ((double)granData->alphaZ[ownerID] + (double)te.z + (double)extra_angAcc.z) * h;
             _localDampingOZ_;
             granData->omgBarZ[ownerID] += omgBar_update.z;
         } else {
@@ -250,13 +259,13 @@ inline __device__ void integrateVelPos(deme::bodyID_t ownerID,
     {
         if (!LinXPrescribed) {
             // Impllicitly, pos integration strategy is here
-            X += (double)v.x * h;
+            X += v.x * h;
         }
         if (!LinYPrescribed) {
-            Y += (double)v.y * h;
+            Y += v.y * h;
         }
         if (!LinZPrescribed) {
-            Z += (double)v.z * h;
+            Z += v.z * h;
         }
         // Undo the influence of LBF...
         X -= (double)simParams->LBFX;
@@ -271,7 +280,9 @@ inline __device__ void integrateVelPos(deme::bodyID_t ownerID,
             // 1st Taylor series multiplier. First use it to record delta rotation...
             // Refer to
             // https://stackoverflow.com/questions/24197182/efficient-quaternion-angular-velocity/24201879#24201879
-            const float3 ha = 0.5 * h * omgBar;
+            // Orientation stays float (oriQ_t): the double rotation increment is narrowed here.
+            const float3 ha = make_float3((float)(0.5 * h * omgBar.x), (float)(0.5 * h * omgBar.y),
+                                          (float)(0.5 * h * omgBar.z));
             float4 oriQ = make_float4(ha.x, ha.y, ha.z, 1.0);  // xyzw
             // Note: Yes it is Quat * deltaRot, not the other way around. Then store result in oriQ.
             HamiltonProduct(oriQ.w, oriQ.x, oriQ.y, oriQ.z, granData->oriQw[ownerID], granData->oriQx[ownerID],
@@ -305,12 +316,16 @@ inline __device__ void integrateVelPos(deme::bodyID_t ownerID,
 //     IDPacker<deme::voxelID_t, deme::voxelID_t>(voxel, voxelX, voxelY, voxelZ, _nvXp2_, _nvYp2_);
 // }
 
-__global__ void integrateOwners(deme::DEMSimParams* simParams, deme::DEMDataDT* granData) {
+// #1646: the double-precision update plus user prescription code can need more registers than a 1024-thread block
+// allows (65536 / 1024 = 64), and then the launch fails with CUDA_ERROR_LAUNCH_OUT_OF_RESOURCES. The bound makes the
+// compiler cap the registers (spilling if needed) for the block size the host launches with.
+__global__ void __launch_bounds__(DEME_NUM_BODIES_PER_BLOCK)
+    integrateOwners(deme::DEMSimParams* simParams, deme::DEMDataDT* granData) {
     deme::bodyID_t ownerID = blockIdx.x * blockDim.x + threadIdx.x;
     if (ownerID < simParams->nOwnerBodies) {
         // These 2 quantities mean the velocity and ang vel used for updating position/quaternion for this step.
         // Depending on the integration scheme in use, they can be different.
-        float3 v, omgBar;
-        integrateVelPos(ownerID, simParams, granData, v, omgBar, (float)simParams->h, (float)simParams->timeElapsed);
+        double3 v, omgBar;
+        integrateVelPos(ownerID, simParams, granData, v, omgBar, simParams->h, simParams->timeElapsed);
     }
 }

@@ -230,9 +230,9 @@ struct DEMSimParams {
     float LBFY;
     float LBFZ;
     // Grav acceleration
-    float Gx;
-    float Gy;
-    float Gz;
+    double Gx;
+    double Gy;
+    double Gz;
     // User's box size
     float3 userBoxMin;
     float3 userBoxMax;
@@ -284,13 +284,13 @@ struct DEMDataDT {
     oriQ_t* oriQy;
     oriQ_t* oriQz;
 
-    float* vX;
-    float* vY;
-    float* vZ;
+    vel_t* vX;
+    vel_t* vY;
+    vel_t* vZ;
 
-    float* omgBarX;
-    float* omgBarY;
-    float* omgBarZ;
+    vel_t* omgBarX;
+    vel_t* omgBarY;
+    vel_t* omgBarZ;
 
     float* aX;
     float* aY;

@@ -64,12 +64,14 @@ struct DEMDeviceHandles {
     oriQ_t* oriQx = nullptr;
     oriQ_t* oriQy = nullptr;
     oriQ_t* oriQz = nullptr;
-    float* vX = nullptr;
-    float* vY = nullptr;
-    float* vZ = nullptr;
-    float* omgBarX = nullptr;  // body frame
-    float* omgBarY = nullptr;
-    float* omgBarZ = nullptr;
+    vel_t* vX = nullptr;
+    vel_t* vY = nullptr;
+    vel_t* vZ = nullptr;
+    vel_t* omgBarX = nullptr;  // body frame
+    vel_t* omgBarY = nullptr;
+    vel_t* omgBarZ = nullptr;
+    // #1646: bytes per velocity element (sizeof(vel_t) == 8). A consumer must check it before wrapping vX..omgBarZ.
+    size_t vel_bytes = sizeof(vel_t);
     float* extFX = nullptr;  // persistent external force, world frame (E2)
     float* extFY = nullptr;
     float* extFZ = nullptr;
@@ -124,10 +126,13 @@ class DEMSolver {
     }
 
     /// Set gravitational pull.
-    void SetGravitationalAcceleration(float3 g) { G = g; }
-    void SetGravitationalAcceleration(const std::vector<float>& g) {
+    /// #1646: gravity is held and integrated in double. The float3 overload keeps the C++ demos compiling, but a
+    /// float literal carries float rounding (float(9.81) is 4e-7 off); pass a double3 or a std::vector<double>.
+    void SetGravitationalAcceleration(double3 g) { G = g; }
+    void SetGravitationalAcceleration(float3 g) { G = make_double3(g.x, g.y, g.z); }
+    void SetGravitationalAcceleration(const std::vector<double>& g) {
         assertThreeElements(g, "SetGravitationalAcceleration", "g");
-        G = make_float3(g[0], g[1], g[2]);
+        G = make_double3(g[0], g[1], g[2]);
     }
     /// Set the initial time step size. If using constant step size, then this will be used throughout; otherwise, the
     /// actual step size depends on the variable step strategy.
@@ -557,6 +562,15 @@ class DEMSolver {
     void DecodeOwnerPositionsFP64(double* d_out);
     /// @brief Owner positions in fp64, decoded on the device and copied to the host (#1681 E1).
     std::vector<double3> GetOwnerPositionFP64(bodyID_t ownerID, bodyID_t n = 1);
+    /// @brief #1646: velocity and angular velocity (body frame, as GetOwnerAngVel) at full precision. The float3
+    /// GetOwnerVelocity/GetOwnerAngVel narrow the stored double.
+    std::vector<double3> GetOwnerVelocityFP64(bodyID_t ownerID, bodyID_t n = 1);
+    std::vector<double3> GetOwnerAngVelFP64(bodyID_t ownerID, bodyID_t n = 1);
+    /// @brief #1646: set velocity / angular velocity (frame as SetOwnerAngVel) / position from doubles, without float
+    /// rounding. The position is encoded to the voxel grid exactly as GetOwnerPositionFP64 decodes it.
+    void SetOwnerVelocityFP64(bodyID_t ownerID, const std::vector<double3>& vel);
+    void SetOwnerAngVelFP64(bodyID_t ownerID, const std::vector<double3>& angVel);
+    void SetOwnerPositionFP64(bodyID_t ownerID, const std::vector<double3>& pos);
 
     /// @brief Rewrite the relative positions of the flattened triangle soup.
     void SetTriNodeRelPos(size_t owner, size_t triID, const std::vector<float3>& new_nodes);
@@ -1529,7 +1543,7 @@ class DEMSolver {
     // Number of voxels in the Z direction, expressed as a power of 2
     unsigned char nvZp2;
     // Gravitational acceleration
-    float3 G;
+    double3 G;
     // Actual (double-precision) size of a voxel
     double m_voxelSize;
     // Time step size

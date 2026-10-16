@@ -796,6 +796,27 @@ void DEMTracker::SetVel(const std::vector<float3>& vel) {
     sys->SetOwnerVelocity(obj->ownerID, vel);
 }
 
+std::vector<double> DEMTracker::GetVelFP64(size_t offset) {
+    assertOwnerOffsetValid(offset, "GetVelFP64");
+    double3 v = sys->GetOwnerVelocityFP64(obj->ownerID + offset)[0];
+    return {v.x, v.y, v.z};
+}
+std::vector<double> DEMTracker::GetAngVelLocalFP64(size_t offset) {
+    assertOwnerOffsetValid(offset, "GetAngVelLocalFP64");
+    double3 w = sys->GetOwnerAngVelFP64(obj->ownerID + offset)[0];
+    return {w.x, w.y, w.z};
+}
+void DEMTracker::SetVelFP64(const std::vector<double>& vel, size_t offset) {
+    assertOwnerOffsetValid(offset, "SetVelFP64");
+    assertThreeElements(vel, "SetVelFP64", "vel");
+    sys->SetOwnerVelocityFP64(obj->ownerID + offset, {make_double3(vel[0], vel[1], vel[2])});
+}
+void DEMTracker::SetAngVelFP64(const std::vector<double>& angVel, size_t offset) {
+    assertOwnerOffsetValid(offset, "SetAngVelFP64");
+    assertThreeElements(angVel, "SetAngVelFP64", "angVel");
+    sys->SetOwnerAngVelFP64(obj->ownerID + offset, {make_double3(angVel[0], angVel[1], angVel[2])});
+}
+
 void DEMTracker::SetOriQ(float4 oriQ, size_t offset) {
     assertOwnerOffsetValid(offset, "SetOriQ");
     sys->SetOwnerOriQ(obj->ownerID + offset, {oriQ});

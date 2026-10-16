@@ -198,14 +198,14 @@ class DEMDynamicThread {
     size_t m_prevSeedFrom = 0;
 
     // Linear velocity
-    DualArray<float> vX = DualArray<float>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
-    DualArray<float> vY = DualArray<float>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
-    DualArray<float> vZ = DualArray<float>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<vel_t> vX = DualArray<vel_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<vel_t> vY = DualArray<vel_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<vel_t> vZ = DualArray<vel_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
 
     // Local angular velocity
-    DualArray<float> omgBarX = DualArray<float>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
-    DualArray<float> omgBarY = DualArray<float>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
-    DualArray<float> omgBarZ = DualArray<float>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<vel_t> omgBarX = DualArray<vel_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<vel_t> omgBarY = DualArray<vel_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<vel_t> omgBarZ = DualArray<vel_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
 
     // Linear acceleration
     DualArray<float> aX = DualArray<float>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
@@ -371,7 +371,7 @@ class DEMDynamicThread {
                       float3 LBFPoint,
                       float3 user_box_min,
                       float3 user_box_max,
-                      float3 G,
+                      double3 G,
                       double ts_size,
                       float expand_factor,
                       float approx_max_vel,
@@ -422,6 +422,12 @@ class DEMDynamicThread {
     // #1681 E1: fp64 owner positions decoded on the device into a device buffer of 3*nOwners doubles (x, y, z).
     void decodeOwnerPositionsFP64(double* d_out);
     std::vector<double3> getOwnerPosFP64(bodyID_t ownerID, bodyID_t n);
+    // #1646 fp64 velocity
+    std::vector<double3> getOwnerVelFP64(bodyID_t ownerID, bodyID_t n = 1);
+    std::vector<double3> getOwnerAngVelFP64(bodyID_t ownerID, bodyID_t n = 1);
+    void setOwnerVelFP64(bodyID_t ownerID, const std::vector<double3>& vel);
+    void setOwnerAngVelFP64(bodyID_t ownerID, const std::vector<double3>& angVel);
+    void setOwnerPosFP64(bodyID_t ownerID, const std::vector<double3>& pos);
 
     /// Rewrite the relative positions of the flattened triangle soup, starting from `start', using triangle nodal
     /// positions in `triangles'.

@@ -734,8 +734,9 @@ class DEMClumpBatch : public DEMInitializer {
 
     std::vector<std::shared_ptr<DEMClumpTemplate>> types;
     std::vector<unsigned int> families;
-    std::vector<float3> vel;
-    std::vector<float3> angVel;
+    // #1646: initial velocities are held in double (vel_t storage); the float3 setters widen.
+    std::vector<double3> vel;
+    std::vector<double3> angVel;
     std::vector<float3> xyz;
     std::vector<float4> oriQ;
 
@@ -752,8 +753,8 @@ class DEMClumpBatch : public DEMInitializer {
     DEMClumpBatch(size_t num) : nClumps(num) {
         types.resize(num);
         families.resize(num, DEFAULT_CLUMP_FAMILY_NUM);
-        vel.resize(num, make_float3(0));
-        angVel.resize(num, make_float3(0));
+        vel.resize(num, make_double3(0, 0, 0));
+        angVel.resize(num, make_double3(0, 0, 0));
         xyz.resize(num);
         oriQ.resize(num, make_float4(0, 0, 0, 1));
         obj_type = OWNER_TYPE::CLUMP;
@@ -792,38 +793,54 @@ class DEMClumpBatch : public DEMInitializer {
         SetPos(pos_xyz);
     }
 
-    void SetVel(const std::vector<float3>& input) {
+    void SetVel(const std::vector<double3>& input) {
         assertLength(input.size(), "SetVel");
         vel = input;
     }
-    void SetVel(float3 input) { SetVel(std::vector<float3>(nClumps, input)); }
-    void SetVel(const std::vector<float>& input) {
-        assertThreeElements(input, "SetVel", "input");
-        SetVel(make_float3(input[0], input[1], input[2]));
-    }
-    void SetVel(const std::vector<std::vector<float>>& input) {
-        assertThreeElementsVector(input, "SetVel", "input");
-        std::vector<float3> vel_xyz(input.size());
+    void SetVel(const std::vector<float3>& input) {
+        assertLength(input.size(), "SetVel");
+        vel.resize(input.size());
         for (size_t i = 0; i < input.size(); i++) {
-            vel_xyz[i] = make_float3(input[i][0], input[i][1], input[i][2]);
+            vel[i] = make_double3(input[i].x, input[i].y, input[i].z);
+        }
+    }
+    void SetVel(double3 input) { SetVel(std::vector<double3>(nClumps, input)); }
+    void SetVel(float3 input) { SetVel(make_double3(input.x, input.y, input.z)); }
+    void SetVel(const std::vector<double>& input) {
+        assertThreeElements(input, "SetVel", "input");
+        SetVel(make_double3(input[0], input[1], input[2]));
+    }
+    void SetVel(const std::vector<std::vector<double>>& input) {
+        assertThreeElementsVector(input, "SetVel", "input");
+        std::vector<double3> vel_xyz(input.size());
+        for (size_t i = 0; i < input.size(); i++) {
+            vel_xyz[i] = make_double3(input[i][0], input[i][1], input[i][2]);
         }
         SetVel(vel_xyz);
     }
 
-    void SetAngVel(const std::vector<float3>& input) {
+    void SetAngVel(const std::vector<double3>& input) {
         assertLength(input.size(), "SetAngVel");
         angVel = input;
     }
-    void SetAngVel(float3 input) { SetAngVel(std::vector<float3>(nClumps, input)); }
-    void SetAngVel(const std::vector<float>& input) {
-        assertThreeElements(input, "SetAngVel", "input");
-        SetAngVel(make_float3(input[0], input[1], input[2]));
-    }
-    void SetAngVel(const std::vector<std::vector<float>>& input) {
-        assertThreeElementsVector(input, "SetAngVel", "input");
-        std::vector<float3> vel_xyz(input.size());
+    void SetAngVel(const std::vector<float3>& input) {
+        assertLength(input.size(), "SetAngVel");
+        angVel.resize(input.size());
         for (size_t i = 0; i < input.size(); i++) {
-            vel_xyz[i] = make_float3(input[i][0], input[i][1], input[i][2]);
+            angVel[i] = make_double3(input[i].x, input[i].y, input[i].z);
+        }
+    }
+    void SetAngVel(double3 input) { SetAngVel(std::vector<double3>(nClumps, input)); }
+    void SetAngVel(float3 input) { SetAngVel(make_double3(input.x, input.y, input.z)); }
+    void SetAngVel(const std::vector<double>& input) {
+        assertThreeElements(input, "SetAngVel", "input");
+        SetAngVel(make_double3(input[0], input[1], input[2]));
+    }
+    void SetAngVel(const std::vector<std::vector<double>>& input) {
+        assertThreeElementsVector(input, "SetAngVel", "input");
+        std::vector<double3> vel_xyz(input.size());
+        for (size_t i = 0; i < input.size(); i++) {
+            vel_xyz[i] = make_double3(input[i][0], input[i][1], input[i][2]);
         }
         SetAngVel(vel_xyz);
     }

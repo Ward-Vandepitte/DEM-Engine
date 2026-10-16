@@ -20,6 +20,8 @@ typedef uint16_t subVoxelPos_t;  ///< uint16 or uint32
 
 typedef uint64_t voxelID_t;
 typedef float oriQ_t;
+// #1646 fp64 velocity: linear and angular velocity are stored and integrated in double. Orientation stays float.
+typedef double vel_t;
 typedef unsigned int bodyID_t;
 typedef unsigned int binID_t;
 typedef uint8_t objID_t;

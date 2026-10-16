@@ -90,6 +90,11 @@ PYBIND11_MODULE(DEME, obj) {
     // Capability flag (#1681 E1/E2): persistent external force/torque (SetOwnerExtForceTorque), device handles
     // (GetDeviceHandles) and fp64 owner positions (GetOwnerPositionFP64). Test with getattr(DEME, "EXT_FORCE_E2", 0).
     obj.attr("EXT_FORCE_E2") = 1;
+    // Capability flag (#1646): owner linear and angular velocity are stored and integrated in fp64 (vel_t). The
+    // GetDeviceHandles velocity keys are vX_f64 .. omgBarZ_f64 (8-byte elements, "vel_bytes"), so a consumer written
+    // for the float32 keys fails with a KeyError instead of reading doubles as floats. FP64 getters/setters:
+    // Get/SetOwnerVelocityFP64, Get/SetOwnerAngVelFP64, SetOwnerPositionFP64. Test with getattr(DEME, "VEL_FP64", 0).
+    obj.attr("VEL_FP64") = 1;
     // Obtaining the location of python's site-packages dynamically and setting it
     // as path prefix
 
@@ -358,6 +363,15 @@ PYBIND11_MODULE(DEME, obj) {
              "Set the velocity of this tracked object in global frame.", py::arg("vel"), py::arg("offset") = 0)
         .def("SetVel", static_cast<void (deme::DEMTracker::*)(const std::vector<float3>&)>(&deme::DEMTracker::SetVel),
              "Set the velocity of consecutive tracked objects in global frame.", py::arg("vel"))
+        .def("GetVelFP64", &deme::DEMTracker::GetVelFP64, "Velocity (global frame) in fp64 (#1646).",
+             py::arg("offset") = 0)
+        .def("GetAngVelLocalFP64", &deme::DEMTracker::GetAngVelLocalFP64,
+             "Angular velocity (local frame) in fp64 (#1646).", py::arg("offset") = 0)
+        .def("SetVelFP64", &deme::DEMTracker::SetVelFP64, "Set the velocity (global frame) from fp64 values (#1646).",
+             py::arg("vel"), py::arg("offset") = 0)
+        .def("SetAngVelFP64", &deme::DEMTracker::SetAngVelFP64,
+             "Set the angular velocity (local frame) from fp64 values (#1646).", py::arg("angVel"),
+             py::arg("offset") = 0)
 
         .def("SetOriQ", static_cast<void (deme::DEMTracker::*)(float4, size_t)>(&deme::DEMTracker::SetOriQ),
              "Set the quaternion which represents the orientation of this tracked object's coordinate system.",
@@ -1099,7 +1113,7 @@ PYBIND11_MODULE(DEME, obj) {
              "Set the initial time step size. If using constant step size, then this will be used throughout; "
              "otherwise, the actual step size depends on the variable step strategy.")
         .def("SetGravitationalAcceleration",
-             static_cast<void (deme::DEMSolver::*)(const std::vector<float>&)>(
+             static_cast<void (deme::DEMSolver::*)(const std::vector<double>&)>(
                  &deme::DEMSolver::SetGravitationalAcceleration),
              "Set gravitational pull")
         .def("SetMaxVelocity", &deme::DEMSolver::SetMaxVelocity,
@@ -1203,12 +1217,12 @@ PYBIND11_MODULE(DEME, obj) {
                 d["oriQx"] = reinterpret_cast<uintptr_t>(h.oriQx);
                 d["oriQy"] = reinterpret_cast<uintptr_t>(h.oriQy);
                 d["oriQz"] = reinterpret_cast<uintptr_t>(h.oriQz);
-                d["vX"] = reinterpret_cast<uintptr_t>(h.vX);
-                d["vY"] = reinterpret_cast<uintptr_t>(h.vY);
-                d["vZ"] = reinterpret_cast<uintptr_t>(h.vZ);
-                d["omgBarX"] = reinterpret_cast<uintptr_t>(h.omgBarX);
-                d["omgBarY"] = reinterpret_cast<uintptr_t>(h.omgBarY);
-                d["omgBarZ"] = reinterpret_cast<uintptr_t>(h.omgBarZ);
+                d["vX_f64"] = reinterpret_cast<uintptr_t>(h.vX);
+                d["vY_f64"] = reinterpret_cast<uintptr_t>(h.vY);
+                d["vZ_f64"] = reinterpret_cast<uintptr_t>(h.vZ);
+                d["omgBarX_f64"] = reinterpret_cast<uintptr_t>(h.omgBarX);
+                d["omgBarY_f64"] = reinterpret_cast<uintptr_t>(h.omgBarY);
+                d["omgBarZ_f64"] = reinterpret_cast<uintptr_t>(h.omgBarZ);
                 d["extFX"] = reinterpret_cast<uintptr_t>(h.extFX);
                 d["extFY"] = reinterpret_cast<uintptr_t>(h.extFY);
                 d["extFZ"] = reinterpret_cast<uintptr_t>(h.extFZ);
@@ -1226,6 +1240,9 @@ PYBIND11_MODULE(DEME, obj) {
                 d["stream"] = reinterpret_cast<uintptr_t>(h.stream);
                 d["device"] = h.device;
                 d["generation"] = h.generation;
+                d["vel_bytes"] = h.vel_bytes;
+                d["vel_dtype"] = "float64";
+                d["extF_dtype"] = "float32";
                 return d;
             },
             "Device pointers (as integers), stream, device and generation of the dynamic thread's owner arrays "
@@ -1246,6 +1263,65 @@ PYBIND11_MODULE(DEME, obj) {
             },
             "Positions of n consecutive owners in fp64, decoded on the device (#1681 E1).", py::arg("ownerID"),
             py::arg("n") = 1)
+        .def(
+            "GetOwnerVelocityFP64",
+            [](deme::DEMSolver& self, deme::bodyID_t ownerID, deme::bodyID_t n) {
+                const std::vector<double3> v = self.GetOwnerVelocityFP64(ownerID, n);
+                std::vector<std::vector<double>> out;
+                out.reserve(v.size());
+                for (const double3& p : v)
+                    out.push_back({p.x, p.y, p.z});
+                return out;
+            },
+            "Velocities of n consecutive owners in fp64 (#1646).", py::arg("ownerID"), py::arg("n") = 1)
+        .def(
+            "GetOwnerAngVelFP64",
+            [](deme::DEMSolver& self, deme::bodyID_t ownerID, deme::bodyID_t n) {
+                const std::vector<double3> v = self.GetOwnerAngVelFP64(ownerID, n);
+                std::vector<std::vector<double>> out;
+                out.reserve(v.size());
+                for (const double3& p : v)
+                    out.push_back({p.x, p.y, p.z});
+                return out;
+            },
+            "Angular velocities (body frame) of n consecutive owners in fp64 (#1646).", py::arg("ownerID"),
+            py::arg("n") = 1)
+        .def(
+            "SetOwnerVelocityFP64",
+            [](deme::DEMSolver& self, deme::bodyID_t ownerID, const std::vector<std::vector<double>>& in) {
+                std::vector<double3> v(in.size());
+                for (size_t i = 0; i < in.size(); i++) {
+                    if (in[i].size() != 3)
+                        throw std::invalid_argument("SetOwnerVelocityFP64: each entry must have 3 elements");
+                    v[i] = make_double3(in[i][0], in[i][1], in[i][2]);
+                }
+                self.SetOwnerVelocityFP64(ownerID, v);
+            },
+            "Set velocities of consecutive owners from fp64 values (#1646).", py::arg("ownerID"), py::arg("values"))
+        .def(
+            "SetOwnerAngVelFP64",
+            [](deme::DEMSolver& self, deme::bodyID_t ownerID, const std::vector<std::vector<double>>& in) {
+                std::vector<double3> v(in.size());
+                for (size_t i = 0; i < in.size(); i++) {
+                    if (in[i].size() != 3)
+                        throw std::invalid_argument("SetOwnerAngVelFP64: each entry must have 3 elements");
+                    v[i] = make_double3(in[i][0], in[i][1], in[i][2]);
+                }
+                self.SetOwnerAngVelFP64(ownerID, v);
+            },
+            "Set angular velocities of consecutive owners from fp64 values (#1646).", py::arg("ownerID"), py::arg("values"))
+        .def(
+            "SetOwnerPositionFP64",
+            [](deme::DEMSolver& self, deme::bodyID_t ownerID, const std::vector<std::vector<double>>& in) {
+                std::vector<double3> v(in.size());
+                for (size_t i = 0; i < in.size(); i++) {
+                    if (in[i].size() != 3)
+                        throw std::invalid_argument("SetOwnerPositionFP64: each entry must have 3 elements");
+                    v[i] = make_double3(in[i][0], in[i][1], in[i][2]);
+                }
+                self.SetOwnerPositionFP64(ownerID, v);
+            },
+            "Set positions of consecutive owners from fp64 values, encoded as GetOwnerPositionFP64 decodes (#1646).", py::arg("ownerID"), py::arg("values"))
         .def("DisableContactBetweenFamilies", &deme::DEMSolver::DisableContactBetweenFamilies,
              "Instruct the solver that the 2 input families should not have contacts (a.k.a. ignored, if such a pair "
              "is encountered in contact detection). These 2 families can be the same (which means no contact within "
@@ -1296,10 +1372,10 @@ PYBIND11_MODULE(DEME, obj) {
         .def("SetTypes", static_cast<void (deme::DEMClumpBatch::*)(const std::shared_ptr<deme::DEMClumpTemplate>&)>(
                              &deme::DEMClumpBatch::SetTypes))
         .def("SetType", &deme::DEMClumpBatch::SetType)
-        .def("SetVel", static_cast<void (deme::DEMClumpBatch::*)(const std::vector<std::vector<float>>&)>(
+        .def("SetVel", static_cast<void (deme::DEMClumpBatch::*)(const std::vector<std::vector<double>>&)>(
                            &deme::DEMClumpBatch::SetVel))
         .def("SetVel",
-             static_cast<void (deme::DEMClumpBatch::*)(const std::vector<float>&)>(&deme::DEMClumpBatch::SetVel))
+             static_cast<void (deme::DEMClumpBatch::*)(const std::vector<double>&)>(&deme::DEMClumpBatch::SetVel))
         //    .def("SetAngVel",
         //         static_cast<void (deme::DEMClumpBatch::*)(const
         //         std::vector<float3>&)>(&deme::DEMClumpBatch::SetAngVel))
