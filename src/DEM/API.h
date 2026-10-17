@@ -72,6 +72,7 @@ struct DEMDeviceHandles {
     vel_t* omgBarZ = nullptr;
     // #1646: bytes per velocity element (sizeof(vel_t) == 8). A consumer must check it before wrapping vX..omgBarZ.
     size_t vel_bytes = sizeof(vel_t);
+    size_t ori_bytes = sizeof(oriQStore_t);  // #1646 O1
     float* extFX = nullptr;  // persistent external force, world frame (E2)
     float* extFY = nullptr;
     float* extFZ = nullptr;
@@ -571,6 +572,10 @@ class DEMSolver {
     void SetOwnerVelocityFP64(bodyID_t ownerID, const std::vector<double3>& vel);
     void SetOwnerAngVelFP64(bodyID_t ownerID, const std::vector<double3>& angVel);
     void SetOwnerPositionFP64(bodyID_t ownerID, const std::vector<double3>& pos);
+    /// @brief #1646 O1: orientation quaternions (x, y, z, w) at full precision. GetOwnerOriQ narrows the stored double;
+    /// SetOwnerOriQ widens a float4.
+    std::vector<double4_vec> GetOwnerOriQFP64(bodyID_t ownerID, bodyID_t n = 1);
+    void SetOwnerOriQFP64(bodyID_t ownerID, const std::vector<double4_vec>& oriQ);
 
     /// @brief Rewrite the relative positions of the flattened triangle soup.
     void SetTriNodeRelPos(size_t owner, size_t triID, const std::vector<float3>& new_nodes);

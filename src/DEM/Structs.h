@@ -295,6 +295,19 @@ enum class ADAPT_TS_TYPE { NONE, MAX_VEL, INT_DIFF };
         throw std::runtime_error(out);       \
     }
 
+// #1646 O1: jitify's launch() returns the CUresult instead of raising. A launch that fails (for instance too many
+// registers for the block size) leaves the kernel's work undone while the simulation carries on, so every launch of a
+// kernel that reads the stored quaternion is checked.
+#define DEME_CHECK_LAUNCH(launch_expr, kernel_name)                                                         \
+    {                                                                                                         \
+        const CUresult deme_launch_res_ = (launch_expr);                                                      \
+        if (deme_launch_res_ != CUDA_SUCCESS) {                                                               \
+            const char* deme_launch_err_ = nullptr;                                                           \
+            cuGetErrorName(deme_launch_res_, &deme_launch_err_);                                              \
+            DEME_ERROR("%s failed to launch (%s).", (kernel_name), deme_launch_err_ ? deme_launch_err_ : "?"); \
+        }                                                                                                     \
+    }
+
 #define DEME_WARNING(...)                       \
     {                                           \
         if (verbosity >= VERBOSITY::WARNING) {  \
@@ -738,7 +751,7 @@ class DEMClumpBatch : public DEMInitializer {
     std::vector<double3> vel;
     std::vector<double3> angVel;
     std::vector<float3> xyz;
-    std::vector<float4> oriQ;
+    std::vector<double4_vec> oriQ;
 
     // Existing contact/contact wildcard info. If it is a new simulation, they should be empty; but if it is a restarted
     // one, it can have some existing contacts/wildcards. Note that all of them are "SS" type of contact. The contact
@@ -756,7 +769,7 @@ class DEMClumpBatch : public DEMInitializer {
         vel.resize(num, make_double3(0, 0, 0));
         angVel.resize(num, make_double3(0, 0, 0));
         xyz.resize(num);
-        oriQ.resize(num, make_float4(0, 0, 0, 1));
+        oriQ.resize(num, quat4d(0, 0, 0, 1));
         obj_type = OWNER_TYPE::CLUMP;
     }
     ~DEMClumpBatch() {}
@@ -845,20 +858,37 @@ class DEMClumpBatch : public DEMInitializer {
         SetAngVel(vel_xyz);
     }
 
-    void SetOriQ(const std::vector<float4>& input) {
+    // #1646 O1: initial orientations are held in double (oriQStore_t storage); the float4 setters widen. Each
+    // quaternion is (x, y, z, w), as the float4 API.
+    static double4_vec quat4d(double x, double y, double z, double w) {
+        double4_vec q;
+        q.x = x;
+        q.y = y;
+        q.z = z;
+        q.w = w;
+        return q;
+    }
+    void SetOriQ(const std::vector<double4_vec>& input) {
         assertLength(input.size(), "SetOriQ");
         oriQ = input;
     }
-    void SetOriQ(float4 input) { SetOriQ(std::vector<float4>(nClumps, input)); }
-    void SetOriQ(const std::vector<float>& input) {
-        assertFourElements(input, "SetOriQ", "input");
-        SetOriQ(make_float4(input[0], input[1], input[2], input[3]));
-    }
-    void SetOriQ(const std::vector<std::vector<float>>& input) {
-        assertFourElementsVector(input, "SetOriQ", "input");
-        std::vector<float4> Q(input.size());
+    void SetOriQ(const std::vector<float4>& input) {
+        assertLength(input.size(), "SetOriQ");
+        oriQ.resize(input.size());
         for (size_t i = 0; i < input.size(); i++) {
-            Q[i] = make_float4(input[i][0], input[i][1], input[i][2], input[i][3]);
+            oriQ[i] = quat4d(input[i].x, input[i].y, input[i].z, input[i].w);
+        }
+    }
+    void SetOriQ(float4 input) { SetOriQ(std::vector<float4>(nClumps, input)); }
+    void SetOriQ(const std::vector<double>& input) {
+        assertFourElements(input, "SetOriQ", "input");
+        SetOriQ(std::vector<double4_vec>(nClumps, quat4d(input[0], input[1], input[2], input[3])));
+    }
+    void SetOriQ(const std::vector<std::vector<double>>& input) {
+        assertFourElementsVector(input, "SetOriQ", "input");
+        std::vector<double4_vec> Q(input.size());
+        for (size_t i = 0; i < input.size(); i++) {
+            Q[i] = quat4d(input[i][0], input[i][1], input[i][2], input[i][3]);
         }
         SetOriQ(Q);
     }

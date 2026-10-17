@@ -428,6 +428,9 @@ class DEMDynamicThread {
     void setOwnerVelFP64(bodyID_t ownerID, const std::vector<double3>& vel);
     void setOwnerAngVelFP64(bodyID_t ownerID, const std::vector<double3>& angVel);
     void setOwnerPosFP64(bodyID_t ownerID, const std::vector<double3>& pos);
+    // #1646 O1 fp64 orientation, (x, y, z, w)
+    std::vector<double4_vec> getOwnerOriQFP64(bodyID_t ownerID, bodyID_t n = 1);
+    void setOwnerOriQFP64(bodyID_t ownerID, const std::vector<double4_vec>& oriQ);
 
     /// Rewrite the relative positions of the flattened triangle soup, starting from `start', using triangle nodal
     /// positions in `triangles'.

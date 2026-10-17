@@ -810,7 +810,7 @@ void DEMDynamicThread::populateEntityArrays(const std::vector<std::shared_ptr<DE
             // Now a ref to vel
             const std::vector<double3>& input_clump_vel = a_batch->vel;
             // Now a ref to quaternion
-            const std::vector<float4>& input_clump_oriQ = a_batch->oriQ;
+            const std::vector<double4_vec>& input_clump_oriQ = a_batch->oriQ;
             // Now a ref to angular velocity
             const std::vector<double3>& input_clump_angVel = a_batch->angVel;
             // For family numbers, we check if the user has explicitly set them. If not, send a warning.
@@ -2213,12 +2213,12 @@ inline void DEMDynamicThread::migrateEnduringContacts() {
             blocks_needed_for_rearrange =
                 (*solverScratchSpace.numPrevContacts + DEME_MAX_THREADS_PER_BLOCK - 1) / DEME_MAX_THREADS_PER_BLOCK;
             if (blocks_needed_for_rearrange > 0) {
-                prep_force_kernels->kernel("markAliveContacts")
+                DEME_CHECK_LAUNCH(prep_force_kernels->kernel("markAliveContacts")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_rearrange), dim3(DEME_MAX_THREADS_PER_BLOCK), 0,
                                streamInfo.stream)
                     .launch(granData->contactWildcards[simParams->nContactWildcards - 1], contactSentry,
-                            *solverScratchSpace.numPrevContacts);
+                            *solverScratchSpace.numPrevContacts), "markAliveContacts");
                 DEME_GPU_CALL(cudaStreamSynchronize(streamInfo.stream));
             }
         }
@@ -2228,11 +2228,11 @@ inline void DEMDynamicThread::migrateEnduringContacts() {
     blocks_needed_for_rearrange =
         (*solverScratchSpace.numContacts + DEME_MAX_THREADS_PER_BLOCK - 1) / DEME_MAX_THREADS_PER_BLOCK;
     if (blocks_needed_for_rearrange > 0) {
-        prep_force_kernels->kernel("rearrangeContactWildcards")
+        DEME_CHECK_LAUNCH(prep_force_kernels->kernel("rearrangeContactWildcards")
             .instantiate()
             .configure(dim3(blocks_needed_for_rearrange), dim3(DEME_MAX_THREADS_PER_BLOCK), 0, streamInfo.stream)
             .launch(&granData, newWildcards[0], contactSentry, simParams->nContactWildcards,
-                    *solverScratchSpace.numContacts);
+                    *solverScratchSpace.numContacts), "rearrangeContactWildcards");
         DEME_GPU_CALL(cudaStreamSynchronize(streamInfo.stream));
     }
 
@@ -2303,19 +2303,19 @@ inline void DEMDynamicThread::calculateForces() {
         size_t blocks_needed_for_acc_prep =
             (simParams->nOwnerBodies + DEME_MAX_THREADS_PER_BLOCK - 1) / DEME_MAX_THREADS_PER_BLOCK;
 
-        prep_force_kernels->kernel("prepareAccArrays")
+        DEME_CHECK_LAUNCH(prep_force_kernels->kernel("prepareAccArrays")
             .instantiate()
             .configure(dim3(blocks_needed_for_acc_prep), dim3(DEME_MAX_THREADS_PER_BLOCK), 0, streamInfo.stream)
-            .launch(&simParams, &granData);
+            .launch(&simParams, &granData), "prepareAccArrays");
         DEME_GPU_CALL(cudaStreamSynchronize(streamInfo.stream));
 
         // prepareForceArrays needs to clear contact force arrays, only if the user asks us to record contact forces.
         // So...
         if (!solverFlags.useNoContactRecord) {
-            prep_force_kernels->kernel("prepareForceArrays")
+            DEME_CHECK_LAUNCH(prep_force_kernels->kernel("prepareForceArrays")
                 .instantiate()
                 .configure(dim3(blocks_needed_for_force_prep), dim3(DEME_MAX_THREADS_PER_BLOCK), 0, streamInfo.stream)
-                .launch(&simParams, &granData, nContactPairs);
+                .launch(&simParams, &granData, nContactPairs), "prepareForceArrays");
             DEME_GPU_CALL(cudaStreamSynchronize(streamInfo.stream));
         }
     }
@@ -2328,10 +2328,10 @@ inline void DEMDynamicThread::calculateForces() {
     if (blocks_needed_for_contacts > 0) {
         timers.GetTimer("Calculate contact forces").start();
         // a custom kernel to compute forces
-        cal_force_kernels->kernel("calculateContactForces")
+        DEME_CHECK_LAUNCH(cal_force_kernels->kernel("calculateContactForces")
             .instantiate()
             .configure(dim3(blocks_needed_for_contacts), dim3(DT_FORCE_CALC_NTHREADS_PER_BLOCK), 0, streamInfo.stream)
-            .launch(&simParams, &granData, nContactPairs);
+            .launch(&simParams, &granData, nContactPairs), "calculateContactForces");
         DEME_GPU_CALL(cudaStreamSynchronize(streamInfo.stream));
         // displayDeviceFloat3(granData->contactForces, nContactPairs);
         // displayDeviceArray<contact_t>(granData->contactType, nContactPairs);
@@ -2348,10 +2348,10 @@ inline void DEMDynamicThread::calculateForces() {
                 blocks_needed_for_contacts =
                     (nContactPairs + DEME_MAX_THREADS_PER_BLOCK - 1) / DEME_MAX_THREADS_PER_BLOCK;
                 // This does both acc and ang acc
-                collect_force_kernels->kernel("forceToAcc")
+                DEME_CHECK_LAUNCH(collect_force_kernels->kernel("forceToAcc")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_contacts), dim3(DEME_MAX_THREADS_PER_BLOCK), 0, streamInfo.stream)
-                    .launch(&granData, nContactPairs);
+                    .launch(&granData, nContactPairs), "forceToAcc");
                 DEME_GPU_CALL(cudaStreamSynchronize(streamInfo.stream));
             }
             // displayDeviceArray<float>(granData->aZ, simParams->nOwnerBodies);
@@ -2844,10 +2844,10 @@ float* DEMDynamicThread::inspectCall(const std::shared_ptr<jitify::Program>& ins
     DEME_DUAL_ARRAY_RESIZE_NOVAL(m_reduceRes, returnSize);
     float* res = (float*)m_reduceRes.device();
     size_t blocks_needed = (n + DEME_MAX_THREADS_PER_BLOCK - 1) / DEME_MAX_THREADS_PER_BLOCK;
-    inspection_kernel->kernel(kernel_name)
+    DEME_CHECK_LAUNCH(inspection_kernel->kernel(kernel_name)
         .instantiate()
         .configure(dim3(blocks_needed), dim3(DEME_MAX_THREADS_PER_BLOCK), 0, streamInfo.stream)
-        .launch(&granData, &simParams, resArr, boolArrExclude, n, owner_type);
+        .launch(&granData, &simParams, resArr, boolArrExclude, n, owner_type), std::string(kernel_name).c_str());
     DEME_GPU_CALL(cudaStreamSynchronize(streamInfo.stream));
 
     if (all_domain) {
@@ -3380,6 +3380,30 @@ void DEMDynamicThread::setOwnerVel(bodyID_t ownerID, const std::vector<float3>& 
 
 // #1646 fp64 velocity: full-precision access to the vel_t arrays, and a position setter that encodes a host double
 // exactly as getOwnerPosFP64 decodes it.
+// #1646 O1: full-precision access to the oriQStore_t arrays, as (x, y, z, w) like getOwnerOriQ.
+std::vector<double4_vec> DEMDynamicThread::getOwnerOriQFP64(bodyID_t ownerID, bodyID_t n) {
+    std::vector<double4_vec> oriQ(n);
+    auto W = oriQw.getVal(ownerID, n);
+    auto X = oriQx.getVal(ownerID, n);
+    auto Y = oriQy.getVal(ownerID, n);
+    auto Z = oriQz.getVal(ownerID, n);
+    for (bodyID_t i = 0; i < n; i++) {
+        oriQ[i].x = X[i];
+        oriQ[i].y = Y[i];
+        oriQ[i].z = Z[i];
+        oriQ[i].w = W[i];
+    }
+    return oriQ;
+}
+
+void DEMDynamicThread::setOwnerOriQFP64(bodyID_t ownerID, const std::vector<double4_vec>& oriQ) {
+    oriQw.setVal(streamInfo.stream, RealTupleVectorToWComponentVector<oriQStore_t, double4_vec>(oriQ), ownerID);
+    oriQx.setVal(streamInfo.stream, RealTupleVectorToXComponentVector<oriQStore_t, double4_vec>(oriQ), ownerID);
+    oriQy.setVal(streamInfo.stream, RealTupleVectorToYComponentVector<oriQStore_t, double4_vec>(oriQ), ownerID);
+    oriQz.setVal(streamInfo.stream, RealTupleVectorToZComponentVector<oriQStore_t, double4_vec>(oriQ), ownerID);
+    syncMemoryTransfer();
+}
+
 std::vector<double3> DEMDynamicThread::getOwnerVelFP64(bodyID_t ownerID, bodyID_t n) {
     std::vector<double3> vel(n);
     auto X = vX.getVal(ownerID, n);

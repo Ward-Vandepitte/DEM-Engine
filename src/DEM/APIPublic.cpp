@@ -755,6 +755,14 @@ std::vector<double3> DEMSolver::GetOwnerAngVelFP64(bodyID_t ownerID, bodyID_t n)
     assertSysInit("GetOwnerAngVelFP64");
     return dT->getOwnerAngVelFP64(ownerID, n);
 }
+std::vector<double4_vec> DEMSolver::GetOwnerOriQFP64(bodyID_t ownerID, bodyID_t n) {
+    assertSysInit("GetOwnerOriQFP64");
+    return dT->getOwnerOriQFP64(ownerID, n);
+}
+void DEMSolver::SetOwnerOriQFP64(bodyID_t ownerID, const std::vector<double4_vec>& oriQ) {
+    assertSysInit("SetOwnerOriQFP64");
+    dT->setOwnerOriQFP64(ownerID, oriQ);
+}
 void DEMSolver::SetOwnerVelocityFP64(bodyID_t ownerID, const std::vector<double3>& vel) {
     assertSysInit("SetOwnerVelocityFP64");
     dT->setOwnerVelFP64(ownerID, vel);

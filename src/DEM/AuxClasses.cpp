@@ -817,6 +817,19 @@ void DEMTracker::SetAngVelFP64(const std::vector<double>& angVel, size_t offset)
     sys->SetOwnerAngVelFP64(obj->ownerID + offset, {make_double3(angVel[0], angVel[1], angVel[2])});
 }
 
+std::vector<double> DEMTracker::GetOriQFP64(size_t offset) {
+    assertOwnerOffsetValid(offset, "GetOriQFP64");
+    double4_vec q = sys->GetOwnerOriQFP64(obj->ownerID + offset)[0];
+    return {q.x, q.y, q.z, q.w};
+}
+void DEMTracker::SetOriQFP64(const std::vector<double>& oriQ, size_t offset) {
+    assertOwnerOffsetValid(offset, "SetOriQFP64");
+    if (oriQ.size() != 4) {
+        DEME_ERROR("SetOriQFP64 needs 4 elements (x, y, z, w), got %zu.", oriQ.size());
+    }
+    sys->SetOwnerOriQFP64(obj->ownerID + offset, {DEMClumpBatch::quat4d(oriQ[0], oriQ[1], oriQ[2], oriQ[3])});
+}
+
 void DEMTracker::SetOriQ(float4 oriQ, size_t offset) {
     assertOwnerOffsetValid(offset, "SetOriQ");
     sys->SetOwnerOriQ(obj->ownerID + offset, {oriQ});

@@ -260,6 +260,9 @@ class DEMTracker {
     std::vector<double> GetAngVelLocalFP64(size_t offset = 0);
     void SetVelFP64(const std::vector<double>& vel, size_t offset = 0);
     void SetAngVelFP64(const std::vector<double>& angVel, size_t offset = 0);
+    /// @brief #1646 O1: the orientation quaternion of this tracked object at full precision, as {x, y, z, w}.
+    std::vector<double> GetOriQFP64(size_t offset = 0);
+    void SetOriQFP64(const std::vector<double>& oriQ, size_t offset = 0);
 
     /// @brief Set the quaternion which represents the orientation of this tracked object's coordinate system.
     void SetOriQ(float4 oriQ, size_t offset = 0);

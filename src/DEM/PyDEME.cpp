@@ -95,6 +95,11 @@ PYBIND11_MODULE(DEME, obj) {
     // for the float32 keys fails with a KeyError instead of reading doubles as floats. FP64 getters/setters:
     // Get/SetOwnerVelocityFP64, Get/SetOwnerAngVelFP64, SetOwnerPositionFP64. Test with getattr(DEME, "VEL_FP64", 0).
     obj.attr("VEL_FP64") = 1;
+    // Capability flag (#1646 O1): the owner orientation quaternion is stored as oriQStore_t (double) and its step runs
+    // in double. GetDeviceHandles orientation keys are oriQw_f64 .. oriQz_f64 (8-byte elements, "ori_bytes"). FP64
+    // getters/setters: Get/SetOwnerOriQFP64 and the tracker Get/SetOriQFP64, (x, y, z, w) rows; the clump batch
+    // SetOriQ takes doubles. Test with getattr(DEME, "ORI_FP64", 0).
+    obj.attr("ORI_FP64") = 1;
     // Obtaining the location of python's site-packages dynamically and setting it
     // as path prefix
 
@@ -373,6 +378,10 @@ PYBIND11_MODULE(DEME, obj) {
              "Set the angular velocity (local frame) from fp64 values (#1646).", py::arg("angVel"),
              py::arg("offset") = 0)
 
+        .def("GetOriQFP64", &deme::DEMTracker::GetOriQFP64, "Orientation (x, y, z, w) in fp64 (#1646 O1).",
+             py::arg("offset") = 0)
+        .def("SetOriQFP64", &deme::DEMTracker::SetOriQFP64,
+             "Set the orientation (x, y, z, w) from fp64 values (#1646 O1).", py::arg("oriQ"), py::arg("offset") = 0)
         .def("SetOriQ", static_cast<void (deme::DEMTracker::*)(float4, size_t)>(&deme::DEMTracker::SetOriQ),
              "Set the quaternion which represents the orientation of this tracked object's coordinate system.",
              py::arg("oriQ"), py::arg("offset") = 0)
@@ -1213,10 +1222,10 @@ PYBIND11_MODULE(DEME, obj) {
                 d["locX"] = reinterpret_cast<uintptr_t>(h.locX);
                 d["locY"] = reinterpret_cast<uintptr_t>(h.locY);
                 d["locZ"] = reinterpret_cast<uintptr_t>(h.locZ);
-                d["oriQw"] = reinterpret_cast<uintptr_t>(h.oriQw);
-                d["oriQx"] = reinterpret_cast<uintptr_t>(h.oriQx);
-                d["oriQy"] = reinterpret_cast<uintptr_t>(h.oriQy);
-                d["oriQz"] = reinterpret_cast<uintptr_t>(h.oriQz);
+                d["oriQw_f64"] = reinterpret_cast<uintptr_t>(h.oriQw);
+                d["oriQx_f64"] = reinterpret_cast<uintptr_t>(h.oriQx);
+                d["oriQy_f64"] = reinterpret_cast<uintptr_t>(h.oriQy);
+                d["oriQz_f64"] = reinterpret_cast<uintptr_t>(h.oriQz);
                 d["vX_f64"] = reinterpret_cast<uintptr_t>(h.vX);
                 d["vY_f64"] = reinterpret_cast<uintptr_t>(h.vY);
                 d["vZ_f64"] = reinterpret_cast<uintptr_t>(h.vZ);
@@ -1242,6 +1251,8 @@ PYBIND11_MODULE(DEME, obj) {
                 d["generation"] = h.generation;
                 d["vel_bytes"] = h.vel_bytes;
                 d["vel_dtype"] = "float64";
+                d["ori_bytes"] = h.ori_bytes;
+                d["ori_dtype"] = "float64";
                 d["extF_dtype"] = "float32";
                 return d;
             },
@@ -1263,6 +1274,31 @@ PYBIND11_MODULE(DEME, obj) {
             },
             "Positions of n consecutive owners in fp64, decoded on the device (#1681 E1).", py::arg("ownerID"),
             py::arg("n") = 1)
+        .def(
+            "GetOwnerOriQFP64",
+            [](deme::DEMSolver& self, deme::bodyID_t ownerID, deme::bodyID_t n) {
+                const std::vector<double4_vec> q = self.GetOwnerOriQFP64(ownerID, n);
+                std::vector<std::vector<double>> out;
+                out.reserve(q.size());
+                for (const double4_vec& p : q)
+                    out.push_back({p.x, p.y, p.z, p.w});
+                return out;
+            },
+            "Orientation quaternions (x, y, z, w) of n consecutive owners in fp64 (#1646 O1).", py::arg("ownerID"),
+            py::arg("n") = 1)
+        .def(
+            "SetOwnerOriQFP64",
+            [](deme::DEMSolver& self, deme::bodyID_t ownerID, const std::vector<std::vector<double>>& in) {
+                std::vector<double4_vec> q(in.size());
+                for (size_t i = 0; i < in.size(); i++) {
+                    if (in[i].size() != 4)
+                        throw std::invalid_argument("SetOwnerOriQFP64: each entry must have 4 elements (x, y, z, w)");
+                    q[i] = deme::DEMClumpBatch::quat4d(in[i][0], in[i][1], in[i][2], in[i][3]);
+                }
+                self.SetOwnerOriQFP64(ownerID, q);
+            },
+            "Set orientation quaternions (x, y, z, w) of consecutive owners from fp64 values (#1646 O1).",
+            py::arg("ownerID"), py::arg("values"))
         .def(
             "GetOwnerVelocityFP64",
             [](deme::DEMSolver& self, deme::bodyID_t ownerID, deme::bodyID_t n) {
@@ -1398,13 +1434,15 @@ PYBIND11_MODULE(DEME, obj) {
                  &deme::DEMClumpBatch::AddGeometryWildcard))
         .def("AddGeometryWildcard", static_cast<void (deme::DEMClumpBatch::*)(const std::string&, float)>(
                                         &deme::DEMClumpBatch::AddGeometryWildcard))
+        // #1646 O1: the double overloads are registered FIRST, so a Python list of floats binds to them (pybind
+        // takes the first match) and keeps full precision.
+        .def("SetOriQ", static_cast<void (deme::DEMClumpBatch::*)(const std::vector<std::vector<double>>&)>(
+                            &deme::DEMClumpBatch::SetOriQ))
+        .def("SetOriQ",
+             static_cast<void (deme::DEMClumpBatch::*)(const std::vector<double>&)>(&deme::DEMClumpBatch::SetOriQ))
         .def("SetOriQ",
              static_cast<void (deme::DEMClumpBatch::*)(const std::vector<float4>&)>(&deme::DEMClumpBatch::SetOriQ))
         .def("SetOriQ", static_cast<void (deme::DEMClumpBatch::*)(float4)>(&deme::DEMClumpBatch::SetOriQ))
-        .def("SetOriQ",
-             static_cast<void (deme::DEMClumpBatch::*)(const std::vector<float>&)>(&deme::DEMClumpBatch::SetOriQ))
-        .def("SetOriQ", static_cast<void (deme::DEMClumpBatch::*)(const std::vector<std::vector<float>>&)>(
-                            &deme::DEMClumpBatch::SetOriQ))
         .def("GetNumContacts", &deme::DEMClumpBatch::GetNumContacts);
 
     py::class_<deme::DEMExternObj, deme::DEMInitializer, std::shared_ptr<deme::DEMExternObj>>(obj, "DEMExternObj")

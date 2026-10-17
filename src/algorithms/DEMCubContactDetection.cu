@@ -130,10 +130,10 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             (simParams->nSpheresGM + DEME_NUM_BODIES_PER_BLOCK - 1) / DEME_NUM_BODIES_PER_BLOCK;
 
         DEME_WEDGE_TRACE("CD k:getNumberOfBinsEachSphereTouches L97");
-        bin_sphere_kernels->kernel("getNumberOfBinsEachSphereTouches")
+        DEME_CHECK_LAUNCH(bin_sphere_kernels->kernel("getNumberOfBinsEachSphereTouches")
             .instantiate()
             .configure(dim3(blocks_needed_for_bodies), dim3(DEME_NUM_BODIES_PER_BLOCK), 0, this_stream)
-            .launch(&simParams, &granData, numBinsSphereTouches, numAnalGeoSphereTouches);
+            .launch(&simParams, &granData, numBinsSphereTouches, numAnalGeoSphereTouches), "getNumberOfBinsEachSphereTouches");
         DEME_GPU_CALL(cudaStreamSynchronize(this_stream));
 
         // 2nd step: prefix scan sphere--bin touching pairs
@@ -194,12 +194,12 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
         // This kernel is also responsible of figuring out sphere--analytical geometry pairs
         DEME_WEDGE_TRACE("CD k:populateBinSphereTouchingPairs L157 nBinSphPairs=%zu",
                          (size_t)(*pNumBinSphereTouchPairs));
-        bin_sphere_kernels->kernel("populateBinSphereTouchingPairs")
+        DEME_CHECK_LAUNCH(bin_sphere_kernels->kernel("populateBinSphereTouchingPairs")
             .instantiate()
             .configure(dim3(blocks_needed_for_bodies), dim3(DEME_NUM_BODIES_PER_BLOCK), 0, this_stream)
             .launch(&simParams, &granData, numBinsSphereTouchesScan, numAnalGeoSphereTouchesScan,
                     binIDsEachSphereTouches, sphereIDsEachBinTouches, granData->idGeometryA, granData->idGeometryB,
-                    granData->contactType);
+                    granData->contactType), "populateBinSphereTouchingPairs");
         DEME_GPU_CALL(cudaStreamSynchronize(this_stream));
         // std::cout << "Unsorted bin IDs: ";
         // displayDeviceArray<binID_t>(binIDsEachSphereTouches, *pNumBinSphereTouchPairs);
@@ -320,11 +320,11 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             size_t blocks_needed_for_tri =
                 (simParams->nTriGM + DEME_NUM_TRIANGLE_PER_BLOCK - 1) / DEME_NUM_TRIANGLE_PER_BLOCK;
             DEME_WEDGE_TRACE("CD k:makeTriangleSandwich L275");
-            bin_triangle_kernels->kernel("makeTriangleSandwich")
+            DEME_CHECK_LAUNCH(bin_triangle_kernels->kernel("makeTriangleSandwich")
                 .instantiate()
                 .configure(dim3(blocks_needed_for_tri), dim3(DEME_NUM_TRIANGLE_PER_BLOCK), 0, this_stream)
                 .launch(&simParams, &granData, sandwichANode1, sandwichANode2, sandwichANode3, sandwichBNode1,
-                        sandwichBNode2, sandwichBNode3);
+                        sandwichBNode2, sandwichBNode3), "makeTriangleSandwich");
             DEME_GPU_CALL(cudaStreamSynchronize(this_stream));
 
             // 1st step: register the number of triangle--bin touching pairs for each triangle for further processing.
@@ -334,11 +334,11 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
                 (binsTriangleTouches_t*)scratchPad.allocateTempVector("numBinsTriTouches", CD_temp_arr_bytes);
             {
                 DEME_WEDGE_TRACE("CD k:getNumberOfBinsEachTriangleTouches L288");
-                bin_triangle_kernels->kernel("getNumberOfBinsEachTriangleTouches")
+                DEME_CHECK_LAUNCH(bin_triangle_kernels->kernel("getNumberOfBinsEachTriangleTouches")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_tri), dim3(DEME_NUM_TRIANGLE_PER_BLOCK), 0, this_stream)
                     .launch(&simParams, &granData, numBinsTriTouches, sandwichANode1, sandwichANode2, sandwichANode3,
-                            sandwichBNode1, sandwichBNode2, sandwichBNode3);
+                            sandwichBNode1, sandwichBNode2, sandwichBNode3), "getNumberOfBinsEachTriangleTouches");
                 DEME_GPU_CALL(cudaStreamSynchronize(this_stream));
             }
             // std::cout << "numBinsTriTouches: " << std::endl;
@@ -376,12 +376,12 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
                 (bodyID_t*)scratchPad.allocateTempVector("triIDsEachBinTouches", CD_temp_arr_bytes);
             {
                 DEME_WEDGE_TRACE("CD k:populateBinTriangleTouchingPairs L328");
-                bin_triangle_kernels->kernel("populateBinTriangleTouchingPairs")
+                DEME_CHECK_LAUNCH(bin_triangle_kernels->kernel("populateBinTriangleTouchingPairs")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_tri), dim3(DEME_NUM_TRIANGLE_PER_BLOCK), 0, this_stream)
                     .launch(&simParams, &granData, numBinsTriTouchesScan, binIDsEachTriTouches, triIDsEachBinTouches,
                             sandwichANode1, sandwichANode2, sandwichANode3, sandwichBNode1, sandwichBNode2,
-                            sandwichBNode3);
+                            sandwichBNode3), "populateBinTriangleTouchingPairs");
                 DEME_GPU_CALL(cudaStreamSynchronize(this_stream));
             }
             // std::cout << "binIDsEachTriTouches: " << std::endl;
@@ -514,23 +514,23 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
         if (blocks_needed_for_bins_sph > 0) {
             DEME_WEDGE_TRACE("CD k:getNumberOfSphereContactsEachBin L459 nActiveBins=%zu maxGeoInBin=%u",
                              (size_t)(*pNumActiveBins), (unsigned)stateParams.maxSphFoundInBin);
-            sphere_contact_kernels->kernel("getNumberOfSphereContactsEachBin")
+            DEME_CHECK_LAUNCH(sphere_contact_kernels->kernel("getNumberOfSphereContactsEachBin")
                 .instantiate()
                 .configure(dim3(blocks_needed_for_bins_sph), dim3(DEME_KT_CD_NTHREADS_PER_BLOCK), 0, this_stream)
                 .launch(&simParams, &granData, sphereIDsEachBinTouches_sorted, activeBinIDs, numSpheresBinTouches,
-                        sphereIDsLookUpTable, numSphContactsInEachBin, *pNumActiveBins);
+                        sphereIDsLookUpTable, numSphContactsInEachBin, *pNumActiveBins), "getNumberOfSphereContactsEachBin");
             DEME_GPU_CALL_WATCH_BETA(cudaStreamSynchronize(this_stream));
 
             if (blocks_needed_for_bins_tri > 0) {
                 DEME_WEDGE_TRACE("CD k:getNumberOfSphTriContactsEachBin L467");
-                sphTri_contact_kernels->kernel("getNumberOfSphTriContactsEachBin")
+                DEME_CHECK_LAUNCH(sphTri_contact_kernels->kernel("getNumberOfSphTriContactsEachBin")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_bins_tri), dim3(DEME_KT_CD_NTHREADS_PER_BLOCK), 0, this_stream)
                     .launch(&simParams, &granData, sphereIDsEachBinTouches_sorted, activeBinIDs, numSpheresBinTouches,
                             sphereIDsLookUpTable, mapTriActBinToSphActBin, triIDsEachBinTouches_sorted,
                             activeBinIDsForTri, numTrianglesBinTouches, triIDsLookUpTable, numTriSphContactsInEachBin,
                             sandwichANode1, sandwichANode2, sandwichANode3, sandwichBNode1, sandwichBNode2,
-                            sandwichBNode3, *pNumActiveBinsForTri);
+                            sandwichBNode3, *pNumActiveBinsForTri), "getNumberOfSphTriContactsEachBin");
                 DEME_GPU_CALL_WATCH_BETA(cudaStreamSynchronize(this_stream));
                 // std::cout << "numTriSphContactsInEachBin: " << std::endl;
                 // displayDeviceArray<binContactPairs_t>(numTriSphContactsInEachBin, *pNumActiveBinsForTri);
@@ -613,11 +613,11 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             // Then fill in those contacts
             DEME_WEDGE_TRACE("CD k:populateSphSphContactPairsEachBin L553 nSS=%zu nActiveBins=%zu",
                              (size_t)nSphereSphereContact, (size_t)(*pNumActiveBins));
-            sphere_contact_kernels->kernel("populateSphSphContactPairsEachBin")
+            DEME_CHECK_LAUNCH(sphere_contact_kernels->kernel("populateSphSphContactPairsEachBin")
                 .instantiate()
                 .configure(dim3(blocks_needed_for_bins_sph), dim3(DEME_KT_CD_NTHREADS_PER_BLOCK), 0, this_stream)
                 .launch(&simParams, &granData, sphereIDsEachBinTouches_sorted, activeBinIDs, numSpheresBinTouches,
-                        sphereIDsLookUpTable, sphSphContactReportOffsets, idSphA, idSphB, dType, *pNumActiveBins);
+                        sphereIDsLookUpTable, sphSphContactReportOffsets, idSphA, idSphB, dType, *pNumActiveBins), "populateSphSphContactPairsEachBin");
             DEME_GPU_CALL(cudaStreamSynchronize(this_stream));
 
             // Triangle--sphere contact pairs go after sphere--sphere contacts. Remember to mark their type.
@@ -626,14 +626,14 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
                 bodyID_t* idTriB = (granData->idGeometryB + nSphereGeoContact + nSphereSphereContact);
                 dType = (granData->contactType + nSphereGeoContact + nSphereSphereContact);
                 DEME_WEDGE_TRACE("CD k:populateTriSphContactsEachBin L565");
-                sphTri_contact_kernels->kernel("populateTriSphContactsEachBin")
+                DEME_CHECK_LAUNCH(sphTri_contact_kernels->kernel("populateTriSphContactsEachBin")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_bins_tri), dim3(DEME_KT_CD_NTHREADS_PER_BLOCK), 0, this_stream)
                     .launch(&simParams, &granData, sphereIDsEachBinTouches_sorted, activeBinIDs, numSpheresBinTouches,
                             sphereIDsLookUpTable, mapTriActBinToSphActBin, triIDsEachBinTouches_sorted,
                             activeBinIDsForTri, numTrianglesBinTouches, triIDsLookUpTable, triSphContactReportOffsets,
                             idSphA, idTriB, dType, sandwichANode1, sandwichANode2, sandwichANode3, sandwichBNode1,
-                            sandwichBNode2, sandwichBNode3, *pNumActiveBinsForTri);
+                            sandwichBNode2, sandwichBNode3, *pNumActiveBinsForTri), "populateTriSphContactsEachBin");
                 DEME_GPU_CALL(cudaStreamSynchronize(this_stream));
                 // std::cout << "Contacts: " << std::endl;
                 // displayDeviceArray<bodyID_t>(granData->idGeometryA, *scratchPad.numContacts);
