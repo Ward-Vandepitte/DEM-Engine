@@ -2,6 +2,9 @@
 #include <DEM/Defines.h>
 #include <DEMHelperKernels.cuh>
 _kernelIncludes_;
+// #1646 O1: owner orientation is stored as oriQStore_t (double). A JIT tree whose Defines.h does not match the
+// binary would read every quaternion wrongly, so the stored width is checked against the binary's.
+static_assert(sizeof(*(((deme::DEMDataDT*)0)->oriQw)) == _oriQBytes_, "DEMDataDT orientation width differs from the binary");
 
 // If clump templates are jitified, they will be below
 _clumpTemplateDefs_;

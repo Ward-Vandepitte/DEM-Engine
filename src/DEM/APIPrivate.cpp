@@ -2202,6 +2202,8 @@ inline void DEMSolver::equipSimParams(std::unordered_map<std::string, std::strin
     // #1646: struct widths the JIT-compiled Defines.h must reproduce (static_asserts in DEMIntegrationKernels.cu)
     strMap["_velBytes_"] = std::to_string(sizeof(vel_t));
     strMap["_simParamsBytes_"] = std::to_string(sizeof(DEMSimParams));
+    // #1646 O1: stored orientation width, checked by a static_assert in every JIT program that reads the quaternion
+    strMap["_oriQBytes_"] = std::to_string(sizeof(oriQStore_t));
 
     // #1912: hex literals, exact by definition. positionToVoxelID needs voxelSize/l == 2^16 bit-for-bit in the
     // kernels, or its uint16 sub-voxel position wraps and bodies drop one voxel edge.

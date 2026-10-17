@@ -279,10 +279,10 @@ struct DEMDataDT {
     subVoxelPos_t* locY;
     subVoxelPos_t* locZ;
 
-    oriQ_t* oriQw;
-    oriQ_t* oriQx;
-    oriQ_t* oriQy;
-    oriQ_t* oriQz;
+    oriQStore_t* oriQw;
+    oriQStore_t* oriQx;
+    oriQStore_t* oriQy;
+    oriQStore_t* oriQz;
 
     vel_t* vX;
     vel_t* vY;
@@ -341,10 +341,10 @@ struct DEMDataDT {
     subVoxelPos_t* pKTOwnedBuffer_locX = nullptr;
     subVoxelPos_t* pKTOwnedBuffer_locY = nullptr;
     subVoxelPos_t* pKTOwnedBuffer_locZ = nullptr;
-    oriQ_t* pKTOwnedBuffer_oriQ0 = nullptr;
-    oriQ_t* pKTOwnedBuffer_oriQ1 = nullptr;
-    oriQ_t* pKTOwnedBuffer_oriQ2 = nullptr;
-    oriQ_t* pKTOwnedBuffer_oriQ3 = nullptr;
+    oriQStore_t* pKTOwnedBuffer_oriQ0 = nullptr;
+    oriQStore_t* pKTOwnedBuffer_oriQ1 = nullptr;
+    oriQStore_t* pKTOwnedBuffer_oriQ2 = nullptr;
+    oriQStore_t* pKTOwnedBuffer_oriQ3 = nullptr;
     family_t* pKTOwnedBuffer_familyID = nullptr;
     float3* pKTOwnedBuffer_relPosNode1 = nullptr;
     float3* pKTOwnedBuffer_relPosNode2 = nullptr;
@@ -378,10 +378,10 @@ struct DEMDataDT {
     subVoxelPos_t* prevLocX;
     subVoxelPos_t* prevLocY;
     subVoxelPos_t* prevLocZ;
-    oriQ_t* prevOriQw;
-    oriQ_t* prevOriQx;
-    oriQ_t* prevOriQy;
-    oriQ_t* prevOriQz;
+    oriQStore_t* prevOriQw;
+    oriQStore_t* prevOriQx;
+    oriQStore_t* prevOriQy;
+    oriQStore_t* prevOriQz;
 
     // Persistent per-owner external force and torque, world frame (#1681 E2). The integrator adds F/m and the
     // body-frame T/I every step until they are overwritten or cleared; they are never stored in the acceleration
@@ -402,10 +402,10 @@ struct DEMDataKT {
     subVoxelPos_t* locX;
     subVoxelPos_t* locY;
     subVoxelPos_t* locZ;
-    oriQ_t* oriQw;
-    oriQ_t* oriQx;
-    oriQ_t* oriQy;
-    oriQ_t* oriQz;
+    oriQStore_t* oriQw;
+    oriQStore_t* oriQx;
+    oriQStore_t* oriQy;
+    oriQStore_t* oriQz;
     // Derived from absv which is for determining contact margin size.
     float* marginSize;
 

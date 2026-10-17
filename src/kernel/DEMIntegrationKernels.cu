@@ -2,12 +2,17 @@
 #include <DEMHelperKernels.cuh>
 #include <DEM/Defines.h>
 _kernelIncludes_;
+// #1646 O1: owner orientation is stored as oriQStore_t (double). A JIT tree whose Defines.h does not match the
+// binary would read every quaternion wrongly, so the stored width is checked against the binary's.
+static_assert(sizeof(*(((deme::DEMDataDT*)0)->oriQw)) == _oriQBytes_, "DEMDataDT orientation width differs from the binary");
 
 // EXT_FORCE_E2_1681: the host refuses to build this file without this marker. Mass and MOI tables are needed at file
 // scope for the persistent external force and torque (#1681 E2).
 _massDefs_;
 _moiDefs_;
 
+// FP64_ORI_1646: the host refuses to build this file without this marker. Owner orientation is stored as double
+// (oriQStore_t) and the quaternion step below runs in double.
 // FP64_VEL_1646: the host refuses to build this file without this marker. Owner velocity and angular velocity are
 // vel_t (double) arrays, and the update below runs in double. The asserts catch a JIT tree whose Defines.h does not
 // match the binary (a stale float tree would read every velocity, and every simParams field after G, wrongly).
@@ -280,20 +285,21 @@ inline __device__ void integrateVelPos(deme::bodyID_t ownerID,
             // 1st Taylor series multiplier. First use it to record delta rotation...
             // Refer to
             // https://stackoverflow.com/questions/24197182/efficient-quaternion-angular-velocity/24201879#24201879
-            // Orientation stays float (oriQ_t): the double rotation increment is narrowed here.
-            const float3 ha = make_float3((float)(0.5 * h * omgBar.x), (float)(0.5 * h * omgBar.y),
-                                          (float)(0.5 * h * omgBar.z));
-            float4 oriQ = make_float4(ha.x, ha.y, ha.z, 1.0);  // xyzw
-            // Note: Yes it is Quat * deltaRot, not the other way around. Then store result in oriQ.
-            HamiltonProduct(oriQ.w, oriQ.x, oriQ.y, oriQ.z, granData->oriQw[ownerID], granData->oriQx[ownerID],
-                            granData->oriQy[ownerID], granData->oriQz[ownerID], oriQ.w, oriQ.x, oriQ.y, oriQ.z);
+            // #1646 O1 (FP64_ORI_1646): the stored quaternion is double and the whole step runs in four double
+            // scalars -- the half-angle increment, the product and the norm. No float4 local and no `/=` (the double4
+            // overload of `/=` divides by a float).
+            const double hax = 0.5 * h * omgBar.x, hay = 0.5 * h * omgBar.y, haz = 0.5 * h * omgBar.z;
+            double qw, qx, qy, qz;
+            // Note: Yes it is Quat * deltaRot, not the other way around. The operands are taken by value.
+            HamiltonProduct(qw, qx, qy, qz, (double)granData->oriQw[ownerID], (double)granData->oriQx[ownerID],
+                            (double)granData->oriQy[ownerID], (double)granData->oriQz[ownerID], 1.0, hax, hay, haz);
             // Normalizing it is essential. Note even if you use an exp map to update quaternion, you still need to
             // normalize.
-            oriQ /= length(oriQ);
-            granData->oriQw[ownerID] = oriQ.w;
-            granData->oriQx[ownerID] = oriQ.x;
-            granData->oriQy[ownerID] = oriQ.y;
-            granData->oriQz[ownerID] = oriQ.z;
+            const double qn = sqrt(qw * qw + qx * qx + qy * qy + qz * qz);
+            granData->oriQw[ownerID] = qw / qn;
+            granData->oriQx[ownerID] = qx / qn;
+            granData->oriQy[ownerID] = qy / qn;
+            granData->oriQz[ownerID] = qz / qn;
         }
     }
 }

@@ -86,12 +86,12 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
         // Owner-state integrity: NaN quats (full-grid bin-range via NaN comparisons), denormalized
         // quats (torn-copy detector), out-of-range voxelIDs.
         const size_t nOwn = simParams->nOwnerBodies;
-        std::vector<float> qw(nOwn), qx(nOwn), qy(nOwn), qz(nOwn);
+        std::vector<oriQStore_t> qw(nOwn), qx(nOwn), qy(nOwn), qz(nOwn);
         std::vector<voxelID_t> vox(nOwn);
-        DEME_GPU_CALL(cudaMemcpy(qw.data(), granData->oriQw, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
-        DEME_GPU_CALL(cudaMemcpy(qx.data(), granData->oriQx, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
-        DEME_GPU_CALL(cudaMemcpy(qy.data(), granData->oriQy, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
-        DEME_GPU_CALL(cudaMemcpy(qz.data(), granData->oriQz, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
+        DEME_GPU_CALL(cudaMemcpy(qw.data(), granData->oriQw, sizeof(oriQStore_t) * nOwn, cudaMemcpyDeviceToHost));
+        DEME_GPU_CALL(cudaMemcpy(qx.data(), granData->oriQx, sizeof(oriQStore_t) * nOwn, cudaMemcpyDeviceToHost));
+        DEME_GPU_CALL(cudaMemcpy(qy.data(), granData->oriQy, sizeof(oriQStore_t) * nOwn, cudaMemcpyDeviceToHost));
+        DEME_GPU_CALL(cudaMemcpy(qz.data(), granData->oriQz, sizeof(oriQStore_t) * nOwn, cudaMemcpyDeviceToHost));
         DEME_GPU_CALL(cudaMemcpy(vox.data(), granData->voxelID, sizeof(voxelID_t) * nOwn, cudaMemcpyDeviceToHost));
         size_t nanQ = 0, badNormQ = 0;
         voxelID_t voxMax = 0;

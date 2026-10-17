@@ -3,6 +3,9 @@
 #include <DEMHelperKernels.cuh>
 #include <DEMTriangleBoxIntersect.cu>
 _kernelIncludes_;
+// #1646 O1: owner orientation is stored as oriQStore_t (double). A JIT tree whose Defines.h does not match the
+// binary would read every quaternion wrongly, so the stored width is checked against the binary's.
+static_assert(sizeof(*(((deme::DEMDataKT*)0)->oriQw)) == _oriQBytes_, "DEMDataKT orientation width differs from the binary");
 
 inline __device__ float3
 sandwichVertex(float3 vertex, const float3& incenter, const float3& side, const float3& normal, float beta) {

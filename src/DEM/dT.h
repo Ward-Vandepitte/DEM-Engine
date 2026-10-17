@@ -166,10 +166,10 @@ class DEMDynamicThread {
     DualArray<subVoxelPos_t> locZ = DualArray<subVoxelPos_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
 
     // The clump quaternion
-    DualArray<oriQ_t> oriQw = DualArray<oriQ_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
-    DualArray<oriQ_t> oriQx = DualArray<oriQ_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
-    DualArray<oriQ_t> oriQy = DualArray<oriQ_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
-    DualArray<oriQ_t> oriQz = DualArray<oriQ_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<oriQStore_t> oriQw = DualArray<oriQStore_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<oriQStore_t> oriQx = DualArray<oriQStore_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<oriQStore_t> oriQy = DualArray<oriQStore_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<oriQStore_t> oriQz = DualArray<oriQStore_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
 
     // The pose that produced the current contactForces (#1913): written on device by prepareAccArrays each step,
     // seeded from the current pose on upload, never uploaded from host. Read by the contact readbacks.
@@ -177,10 +177,10 @@ class DEMDynamicThread {
     DualArray<subVoxelPos_t> prevLocX = DualArray<subVoxelPos_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
     DualArray<subVoxelPos_t> prevLocY = DualArray<subVoxelPos_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
     DualArray<subVoxelPos_t> prevLocZ = DualArray<subVoxelPos_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
-    DualArray<oriQ_t> prevOriQw = DualArray<oriQ_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
-    DualArray<oriQ_t> prevOriQx = DualArray<oriQ_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
-    DualArray<oriQ_t> prevOriQy = DualArray<oriQ_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
-    DualArray<oriQ_t> prevOriQz = DualArray<oriQ_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<oriQStore_t> prevOriQw = DualArray<oriQStore_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<oriQStore_t> prevOriQx = DualArray<oriQStore_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<oriQStore_t> prevOriQy = DualArray<oriQStore_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<oriQStore_t> prevOriQz = DualArray<oriQStore_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
 
     // Persistent external force and torque per owner, world frame (#1681 E2)
     DualArray<float> extFX = DualArray<float>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);

@@ -86,10 +86,10 @@ class DEMKinematicThread {
     DeviceArray<subVoxelPos_t> locY_buffer = DeviceArray<subVoxelPos_t>(&m_approxDeviceBytesUsed);
     DeviceArray<subVoxelPos_t> locZ_buffer = DeviceArray<subVoxelPos_t>(&m_approxDeviceBytesUsed);
     // The clump quaternion
-    DeviceArray<oriQ_t> oriQ0_buffer = DeviceArray<oriQ_t>(&m_approxDeviceBytesUsed);
-    DeviceArray<oriQ_t> oriQ1_buffer = DeviceArray<oriQ_t>(&m_approxDeviceBytesUsed);
-    DeviceArray<oriQ_t> oriQ2_buffer = DeviceArray<oriQ_t>(&m_approxDeviceBytesUsed);
-    DeviceArray<oriQ_t> oriQ3_buffer = DeviceArray<oriQ_t>(&m_approxDeviceBytesUsed);
+    DeviceArray<oriQStore_t> oriQ0_buffer = DeviceArray<oriQStore_t>(&m_approxDeviceBytesUsed);
+    DeviceArray<oriQStore_t> oriQ1_buffer = DeviceArray<oriQStore_t>(&m_approxDeviceBytesUsed);
+    DeviceArray<oriQStore_t> oriQ2_buffer = DeviceArray<oriQStore_t>(&m_approxDeviceBytesUsed);
+    DeviceArray<oriQStore_t> oriQ3_buffer = DeviceArray<oriQStore_t>(&m_approxDeviceBytesUsed);
     DeviceArray<family_t> familyID_buffer = DeviceArray<family_t>(&m_approxDeviceBytesUsed);
     // Triangle-related, for mesh deformation
     DeviceArray<float3> relPosNode1_buffer = DeviceArray<float3>(&m_approxDeviceBytesUsed);
@@ -148,10 +148,10 @@ class DEMKinematicThread {
     DualArray<subVoxelPos_t> locZ = DualArray<subVoxelPos_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
 
     // The clump quaternion
-    DualArray<oriQ_t> oriQw = DualArray<oriQ_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
-    DualArray<oriQ_t> oriQx = DualArray<oriQ_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
-    DualArray<oriQ_t> oriQy = DualArray<oriQ_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
-    DualArray<oriQ_t> oriQz = DualArray<oriQ_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<oriQStore_t> oriQw = DualArray<oriQStore_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<oriQStore_t> oriQx = DualArray<oriQStore_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<oriQStore_t> oriQy = DualArray<oriQStore_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
+    DualArray<oriQStore_t> oriQz = DualArray<oriQStore_t>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);
 
     // dT-supplied system velocity
     DualArray<float> marginSize = DualArray<float>(&m_approxHostBytesUsed, &m_approxDeviceBytesUsed);

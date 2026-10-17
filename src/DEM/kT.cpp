@@ -105,8 +105,8 @@ void DEMKinematicThread::calibrateParams() {
 inline void DEMKinematicThread::unpackMyBuffer() {
     if (deme::wedgeTraceOn()) {
         const size_t nOwn = simParams->nOwnerBodies;
-        std::vector<float> buf(nOwn);
-        DEME_GPU_CALL(cudaMemcpy(buf.data(), oriQ0_buffer.data(), sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
+        std::vector<oriQStore_t> buf(nOwn);
+        DEME_GPU_CALL(cudaMemcpy(buf.data(), oriQ0_buffer.data(), sizeof(oriQStore_t) * nOwn, cudaMemcpyDeviceToHost));
         size_t nanBuf = 0;
         for (size_t i = 0; i < nOwn; i++) {
             if (!std::isfinite(buf[i]))
@@ -122,13 +122,13 @@ inline void DEMKinematicThread::unpackMyBuffer() {
                              cudaMemcpyDeviceToDevice));
     DEME_GPU_CALL(cudaMemcpy(granData->locZ, locZ_buffer.data(), simParams->nOwnerBodies * sizeof(subVoxelPos_t),
                              cudaMemcpyDeviceToDevice));
-    DEME_GPU_CALL(cudaMemcpy(granData->oriQw, oriQ0_buffer.data(), simParams->nOwnerBodies * sizeof(oriQ_t),
+    DEME_GPU_CALL(cudaMemcpy(granData->oriQw, oriQ0_buffer.data(), simParams->nOwnerBodies * sizeof(oriQStore_t),
                              cudaMemcpyDeviceToDevice));
-    DEME_GPU_CALL(cudaMemcpy(granData->oriQx, oriQ1_buffer.data(), simParams->nOwnerBodies * sizeof(oriQ_t),
+    DEME_GPU_CALL(cudaMemcpy(granData->oriQx, oriQ1_buffer.data(), simParams->nOwnerBodies * sizeof(oriQStore_t),
                              cudaMemcpyDeviceToDevice));
-    DEME_GPU_CALL(cudaMemcpy(granData->oriQy, oriQ2_buffer.data(), simParams->nOwnerBodies * sizeof(oriQ_t),
+    DEME_GPU_CALL(cudaMemcpy(granData->oriQy, oriQ2_buffer.data(), simParams->nOwnerBodies * sizeof(oriQStore_t),
                              cudaMemcpyDeviceToDevice));
-    DEME_GPU_CALL(cudaMemcpy(granData->oriQz, oriQ3_buffer.data(), simParams->nOwnerBodies * sizeof(oriQ_t),
+    DEME_GPU_CALL(cudaMemcpy(granData->oriQz, oriQ3_buffer.data(), simParams->nOwnerBodies * sizeof(oriQStore_t),
                              cudaMemcpyDeviceToDevice));
     DEME_GPU_CALL(cudaMemcpy(granData->marginSize, absVel_buffer.data(), simParams->nOwnerBodies * sizeof(float),
                              cudaMemcpyDeviceToDevice));
@@ -197,7 +197,7 @@ inline void DEMKinematicThread::unpackMyBuffer() {
     DEME_DEBUG_PRINTF("kT received roughly %zu bytes in clump states transfer",
                       (size_t)simParams->nOwnerBodies * sizeof(voxelID_t) +
                           simParams->nOwnerBodies * sizeof(subVoxelPos_t) * 3 +
-                          simParams->nOwnerBodies * sizeof(oriQ_t) * 4 + simParams->nOwnerBodies * sizeof(float));
+                          simParams->nOwnerBodies * sizeof(oriQStore_t) * 4 + simParams->nOwnerBodies * sizeof(float));
     // DEME_DEBUG_PRINTF("A margin of thickness %.6g is added", simParams->beta);
 
     // Family number is a typical changable quantity on-the-fly. If this flag is on, kT received changes from dT.

@@ -2,6 +2,9 @@
 #include <DEM/Defines.h>
 #include <DEMHelperKernels.cuh>
 _kernelIncludes_;
+// #1646 O1: owner orientation is stored as oriQStore_t (double). A JIT tree whose Defines.h does not match the
+// binary would read every quaternion wrongly, so the stored width is checked against the binary's.
+static_assert(sizeof(*(((deme::DEMDataDT*)0)->oriQw)) == _oriQBytes_, "DEMDataDT orientation width differs from the binary");
 
 // For analytical entities' owners
 __constant__ __device__ deme::bodyID_t objOwner[] = {_objOwner_};
@@ -90,10 +93,10 @@ __global__ void forceToAcc(float3* acc,
 // computes cross(a, b) ./ c
 __global__ void forceToAngAcc(float3* angAcc,
                               float3* cntPnt,
-                              deme::oriQ_t* oriQw,
-                              deme::oriQ_t* oriQx,
-                              deme::oriQ_t* oriQy,
-                              deme::oriQ_t* oriQz,
+                              deme::oriQStore_t* oriQw,
+                              deme::oriQStore_t* oriQx,
+                              deme::oriQStore_t* oriQy,
+                              deme::oriQStore_t* oriQz,
                               float3* F,
                               float3* torque_inForceForm,
                               deme::bodyID_t* owner,

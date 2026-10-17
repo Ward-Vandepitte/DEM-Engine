@@ -219,13 +219,13 @@ void DEMDynamicThread::seedReadbackPose() {
                                   cudaMemcpyDeviceToDevice, streamInfo.stream));
     DEME_GPU_CALL(cudaMemcpyAsync(prevLocZ.data() + from, locZ.data() + from, cnt * sizeof(subVoxelPos_t),
                                   cudaMemcpyDeviceToDevice, streamInfo.stream));
-    DEME_GPU_CALL(cudaMemcpyAsync(prevOriQw.data() + from, oriQw.data() + from, cnt * sizeof(oriQ_t),
+    DEME_GPU_CALL(cudaMemcpyAsync(prevOriQw.data() + from, oriQw.data() + from, cnt * sizeof(oriQStore_t),
                                   cudaMemcpyDeviceToDevice, streamInfo.stream));
-    DEME_GPU_CALL(cudaMemcpyAsync(prevOriQx.data() + from, oriQx.data() + from, cnt * sizeof(oriQ_t),
+    DEME_GPU_CALL(cudaMemcpyAsync(prevOriQx.data() + from, oriQx.data() + from, cnt * sizeof(oriQStore_t),
                                   cudaMemcpyDeviceToDevice, streamInfo.stream));
-    DEME_GPU_CALL(cudaMemcpyAsync(prevOriQy.data() + from, oriQy.data() + from, cnt * sizeof(oriQ_t),
+    DEME_GPU_CALL(cudaMemcpyAsync(prevOriQy.data() + from, oriQy.data() + from, cnt * sizeof(oriQStore_t),
                                   cudaMemcpyDeviceToDevice, streamInfo.stream));
-    DEME_GPU_CALL(cudaMemcpyAsync(prevOriQz.data() + from, oriQz.data() + from, cnt * sizeof(oriQ_t),
+    DEME_GPU_CALL(cudaMemcpyAsync(prevOriQz.data() + from, oriQz.data() + from, cnt * sizeof(oriQStore_t),
                                   cudaMemcpyDeviceToDevice, streamInfo.stream));
     DEME_GPU_CALL(cudaStreamSynchronize(streamInfo.stream));
     m_prevSeedFrom = n;
@@ -2111,13 +2111,13 @@ inline void DEMDynamicThread::sendToTheirBuffer() {
                              simParams->nOwnerBodies * sizeof(subVoxelPos_t), cudaMemcpyDeviceToDevice));
     DEME_GPU_CALL(cudaMemcpy(granData->pKTOwnedBuffer_locZ, granData->locZ,
                              simParams->nOwnerBodies * sizeof(subVoxelPos_t), cudaMemcpyDeviceToDevice));
-    DEME_GPU_CALL(cudaMemcpy(granData->pKTOwnedBuffer_oriQ0, granData->oriQw, simParams->nOwnerBodies * sizeof(oriQ_t),
+    DEME_GPU_CALL(cudaMemcpy(granData->pKTOwnedBuffer_oriQ0, granData->oriQw, simParams->nOwnerBodies * sizeof(oriQStore_t),
                              cudaMemcpyDeviceToDevice));
-    DEME_GPU_CALL(cudaMemcpy(granData->pKTOwnedBuffer_oriQ1, granData->oriQx, simParams->nOwnerBodies * sizeof(oriQ_t),
+    DEME_GPU_CALL(cudaMemcpy(granData->pKTOwnedBuffer_oriQ1, granData->oriQx, simParams->nOwnerBodies * sizeof(oriQStore_t),
                              cudaMemcpyDeviceToDevice));
-    DEME_GPU_CALL(cudaMemcpy(granData->pKTOwnedBuffer_oriQ2, granData->oriQy, simParams->nOwnerBodies * sizeof(oriQ_t),
+    DEME_GPU_CALL(cudaMemcpy(granData->pKTOwnedBuffer_oriQ2, granData->oriQy, simParams->nOwnerBodies * sizeof(oriQStore_t),
                              cudaMemcpyDeviceToDevice));
-    DEME_GPU_CALL(cudaMemcpy(granData->pKTOwnedBuffer_oriQ3, granData->oriQz, simParams->nOwnerBodies * sizeof(oriQ_t),
+    DEME_GPU_CALL(cudaMemcpy(granData->pKTOwnedBuffer_oriQ3, granData->oriQz, simParams->nOwnerBodies * sizeof(oriQStore_t),
                              cudaMemcpyDeviceToDevice));
     DEME_GPU_CALL(cudaMemcpy(granData->pKTOwnedBuffer_absVel, pCycleVel, simParams->nOwnerBodies * sizeof(float),
                              cudaMemcpyDeviceToDevice));
@@ -2154,12 +2154,13 @@ inline void DEMDynamicThread::sendToTheirBuffer() {
 
     if (deme::wedgeTraceOn()) {
         const size_t nOwn = simParams->nOwnerBodies;
-        std::vector<float> qw(nOwn), qx(nOwn), qy(nOwn), qz(nOwn), alp(nOwn);
+        std::vector<oriQStore_t> qw(nOwn), qx(nOwn), qy(nOwn), qz(nOwn);
+        std::vector<float> alp(nOwn);
         std::vector<vel_t> omg(nOwn);
-        DEME_GPU_CALL(cudaMemcpy(qw.data(), granData->oriQw, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
-        DEME_GPU_CALL(cudaMemcpy(qx.data(), granData->oriQx, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
-        DEME_GPU_CALL(cudaMemcpy(qy.data(), granData->oriQy, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
-        DEME_GPU_CALL(cudaMemcpy(qz.data(), granData->oriQz, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
+        DEME_GPU_CALL(cudaMemcpy(qw.data(), granData->oriQw, sizeof(oriQStore_t) * nOwn, cudaMemcpyDeviceToHost));
+        DEME_GPU_CALL(cudaMemcpy(qx.data(), granData->oriQx, sizeof(oriQStore_t) * nOwn, cudaMemcpyDeviceToHost));
+        DEME_GPU_CALL(cudaMemcpy(qy.data(), granData->oriQy, sizeof(oriQStore_t) * nOwn, cudaMemcpyDeviceToHost));
+        DEME_GPU_CALL(cudaMemcpy(qz.data(), granData->oriQz, sizeof(oriQStore_t) * nOwn, cudaMemcpyDeviceToHost));
         DEME_GPU_CALL(cudaMemcpy(omg.data(), granData->omgBarX, sizeof(vel_t) * nOwn, cudaMemcpyDeviceToHost));
         DEME_GPU_CALL(cudaMemcpy(alp.data(), granData->alphaX, sizeof(float) * nOwn, cudaMemcpyDeviceToHost));
         size_t nanQ = 0, zeroQ = 0, nanOmg = 0, nanAlp = 0;
@@ -2780,6 +2781,13 @@ void DEMDynamicThread::jitifyKernels(const std::unordered_map<std::string, std::
                 "kernels do not match this DEME binary; reinstall them together.",
                 integ_src.string().c_str());
         }
+        // #1646 O1: the same for the fp64 orientation step.
+        if (read_file_to_string(integ_src).find("FP64_ORI_1646") == std::string::npos) {
+            DEME_ERROR(
+                "Kernel file %s lacks the #1646 fp64 orientation step (sentinel FP64_ORI_1646). The installed JIT "
+                "kernels do not match this DEME binary; reinstall them together.",
+                integ_src.string().c_str());
+        }
         integrator_kernels = std::make_shared<jitify::Program>(std::move(JitHelper::buildProgram(
             "DEMIntegrationKernels", JitHelper::KERNEL_DIR / "DEMIntegrationKernels.cu", Subs, JitifyOptions)));
     }
@@ -3356,10 +3364,10 @@ void DEMDynamicThread::setOwnerPos(bodyID_t ownerID, const std::vector<float3>& 
 }
 
 void DEMDynamicThread::setOwnerOriQ(bodyID_t ownerID, const std::vector<float4>& oriQ) {
-    oriQw.setVal(streamInfo.stream, RealTupleVectorToWComponentVector<float, float4>(oriQ), ownerID);
-    oriQx.setVal(streamInfo.stream, RealTupleVectorToXComponentVector<float, float4>(oriQ), ownerID);
-    oriQy.setVal(streamInfo.stream, RealTupleVectorToYComponentVector<float, float4>(oriQ), ownerID);
-    oriQz.setVal(streamInfo.stream, RealTupleVectorToZComponentVector<float, float4>(oriQ), ownerID);
+    oriQw.setVal(streamInfo.stream, RealTupleVectorToWComponentVector<oriQStore_t, float4>(oriQ), ownerID);
+    oriQx.setVal(streamInfo.stream, RealTupleVectorToXComponentVector<oriQStore_t, float4>(oriQ), ownerID);
+    oriQy.setVal(streamInfo.stream, RealTupleVectorToYComponentVector<oriQStore_t, float4>(oriQ), ownerID);
+    oriQz.setVal(streamInfo.stream, RealTupleVectorToZComponentVector<oriQStore_t, float4>(oriQ), ownerID);
     syncMemoryTransfer();
 }
 

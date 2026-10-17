@@ -60,10 +60,10 @@ struct DEMDeviceHandles {
     subVoxelPos_t* locX = nullptr;
     subVoxelPos_t* locY = nullptr;
     subVoxelPos_t* locZ = nullptr;
-    oriQ_t* oriQw = nullptr;
-    oriQ_t* oriQx = nullptr;
-    oriQ_t* oriQy = nullptr;
-    oriQ_t* oriQz = nullptr;
+    oriQStore_t* oriQw = nullptr;
+    oriQStore_t* oriQx = nullptr;
+    oriQStore_t* oriQy = nullptr;
+    oriQStore_t* oriQz = nullptr;
     vel_t* vX = nullptr;
     vel_t* vY = nullptr;
     vel_t* vZ = nullptr;
