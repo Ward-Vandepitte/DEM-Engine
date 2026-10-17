@@ -46,14 +46,16 @@ void collectContactForcesThruCub(std::shared_ptr<jitify::Program>& collect_force
         // First step, prepare the owner ID array (nContactPairs * bodyID_t) for usage in final reduction by key (do it
         // for both A and B)
         // Note for A, it is always a sphere or a triangle
-        DEME_CHECK_LAUNCH(collect_force_kernels->kernel("cashInOwnerIndexA")
+        if ((size_t)(blocks_needed_for_contacts) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+            DEME_CHECK_LAUNCH(collect_force_kernels->kernel("cashInOwnerIndexA")
             .instantiate()
             .configure(dim3(blocks_needed_for_contacts), dim3(DEME_NUM_BODIES_PER_BLOCK), 0, this_stream)
             .launch(idAOwner, granData->idGeometryA, granData->ownerClumpBody, granData->contactType, nContactPairs), "cashInOwnerIndexA");
         DEME_GPU_CALL(cudaStreamSynchronize(this_stream));
 
         // But for B, it can be sphere, triangle or some analytical geometries
-        DEME_CHECK_LAUNCH(collect_force_kernels->kernel("cashInOwnerIndexB")
+        if ((size_t)(blocks_needed_for_contacts) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+            DEME_CHECK_LAUNCH(collect_force_kernels->kernel("cashInOwnerIndexB")
             .instantiate()
             .configure(dim3(blocks_needed_for_contacts), dim3(DEME_NUM_BODIES_PER_BLOCK), 0, this_stream)
             .launch(idBOwner, granData->idGeometryB, granData->ownerClumpBody, granData->ownerMesh,
@@ -82,13 +84,15 @@ void collectContactForcesThruCub(std::shared_ptr<jitify::Program>& collect_force
     // Collect accelerations for body A (modifier used to be h * h / l when we stored acc as h^2*acc)
     // NOTE!! If you pass floating point number to kernels, the number needs to be something like 1.f, not 1.0.
     // Somtimes 1.0 got converted to 0.f with the kernel call.
-    DEME_CHECK_LAUNCH(collect_force_kernels->kernel("forceToAcc")
+    if ((size_t)(blocks_needed_for_contacts) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+        DEME_CHECK_LAUNCH(collect_force_kernels->kernel("forceToAcc")
         .instantiate()
         .configure(dim3(blocks_needed_for_contacts), dim3(DEME_NUM_BODIES_PER_BLOCK), 0, this_stream)
         .launch(acc_A, granData->contactForces, idAOwner, 1.f, nContactPairs, &granData), "forceToAcc");
     DEME_GPU_CALL(cudaStreamSynchronize(this_stream));
     // and don't forget body B
-    DEME_CHECK_LAUNCH(collect_force_kernels->kernel("forceToAcc")
+    if ((size_t)(blocks_needed_for_contacts) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+        DEME_CHECK_LAUNCH(collect_force_kernels->kernel("forceToAcc")
         .instantiate()
         .configure(dim3(blocks_needed_for_contacts), dim3(DEME_NUM_BODIES_PER_BLOCK), 0, this_stream)
         .launch(acc_B, granData->contactForces, idBOwner, -1.f, nContactPairs, &granData), "forceToAcc");
@@ -113,7 +117,8 @@ void collectContactForcesThruCub(std::shared_ptr<jitify::Program>& collect_force
     // Then we stash acceleration
     size_t blocks_needed_for_stashing =
         (*hpForceCollectionRuns + DEME_NUM_BODIES_PER_BLOCK - 1) / DEME_NUM_BODIES_PER_BLOCK;
-    DEME_CHECK_LAUNCH(collect_force_kernels->kernel("stashElem")
+    if ((size_t)(blocks_needed_for_stashing) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+        DEME_CHECK_LAUNCH(collect_force_kernels->kernel("stashElem")
         .instantiate()
         .configure(dim3(blocks_needed_for_stashing), dim3(DEME_NUM_BODIES_PER_BLOCK), 0, this_stream)
         .launch(granData->aX, granData->aY, granData->aZ, uniqueOwner, accOwner, *hpForceCollectionRuns), "stashElem");
@@ -129,7 +134,8 @@ void collectContactForcesThruCub(std::shared_ptr<jitify::Program>& collect_force
     float3* alpha_A_sorted = (float3*)(acc_A_sorted);
     // float3* alpha_B_sorted = (float3*)(acc_B_sorted);
     // collect angular accelerations for body A (modifier used to be h * h when we stored acc as h^2*acc)
-    DEME_CHECK_LAUNCH(collect_force_kernels->kernel("forceToAngAcc")
+    if ((size_t)(blocks_needed_for_contacts) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+        DEME_CHECK_LAUNCH(collect_force_kernels->kernel("forceToAngAcc")
         .instantiate()
         .configure(dim3(blocks_needed_for_contacts), dim3(DEME_NUM_BODIES_PER_BLOCK), 0, this_stream)
         .launch(alpha_A, granData->contactPointGeometryA, granData->oriQw, granData->oriQx, granData->oriQy,
@@ -137,7 +143,8 @@ void collectContactForcesThruCub(std::shared_ptr<jitify::Program>& collect_force
                 nContactPairs, &granData), "forceToAngAcc");
     DEME_GPU_CALL(cudaStreamSynchronize(this_stream));
     // and don't forget body B
-    DEME_CHECK_LAUNCH(collect_force_kernels->kernel("forceToAngAcc")
+    if ((size_t)(blocks_needed_for_contacts) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+        DEME_CHECK_LAUNCH(collect_force_kernels->kernel("forceToAngAcc")
         .instantiate()
         .configure(dim3(blocks_needed_for_contacts), dim3(DEME_NUM_BODIES_PER_BLOCK), 0, this_stream)
         .launch(alpha_B, granData->contactPointGeometryB, granData->oriQw, granData->oriQx, granData->oriQy,
@@ -155,7 +162,8 @@ void collectContactForcesThruCub(std::shared_ptr<jitify::Program>& collect_force
     scratchPad.syncDualStructDeviceToHost("forceCollectionRuns");
     // Then we stash angular acceleration
     blocks_needed_for_stashing = (*hpForceCollectionRuns + DEME_NUM_BODIES_PER_BLOCK - 1) / DEME_NUM_BODIES_PER_BLOCK;
-    DEME_CHECK_LAUNCH(collect_force_kernels->kernel("stashElem")
+    if ((size_t)(blocks_needed_for_stashing) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+        DEME_CHECK_LAUNCH(collect_force_kernels->kernel("stashElem")
         .instantiate()
         .configure(dim3(blocks_needed_for_stashing), dim3(DEME_NUM_BODIES_PER_BLOCK), 0, this_stream)
         .launch(granData->alphaX, granData->alphaY, granData->alphaZ, uniqueOwner, accOwner, *hpForceCollectionRuns), "stashElem");

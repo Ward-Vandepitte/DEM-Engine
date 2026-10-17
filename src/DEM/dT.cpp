@@ -2213,7 +2213,8 @@ inline void DEMDynamicThread::migrateEnduringContacts() {
             blocks_needed_for_rearrange =
                 (*solverScratchSpace.numPrevContacts + DEME_MAX_THREADS_PER_BLOCK - 1) / DEME_MAX_THREADS_PER_BLOCK;
             if (blocks_needed_for_rearrange > 0) {
-                DEME_CHECK_LAUNCH(prep_force_kernels->kernel("markAliveContacts")
+                if ((size_t)(blocks_needed_for_rearrange) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+                    DEME_CHECK_LAUNCH(prep_force_kernels->kernel("markAliveContacts")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_rearrange), dim3(DEME_MAX_THREADS_PER_BLOCK), 0,
                                streamInfo.stream)
@@ -2228,7 +2229,8 @@ inline void DEMDynamicThread::migrateEnduringContacts() {
     blocks_needed_for_rearrange =
         (*solverScratchSpace.numContacts + DEME_MAX_THREADS_PER_BLOCK - 1) / DEME_MAX_THREADS_PER_BLOCK;
     if (blocks_needed_for_rearrange > 0) {
-        DEME_CHECK_LAUNCH(prep_force_kernels->kernel("rearrangeContactWildcards")
+        if ((size_t)(blocks_needed_for_rearrange) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+            DEME_CHECK_LAUNCH(prep_force_kernels->kernel("rearrangeContactWildcards")
             .instantiate()
             .configure(dim3(blocks_needed_for_rearrange), dim3(DEME_MAX_THREADS_PER_BLOCK), 0, streamInfo.stream)
             .launch(&granData, newWildcards[0], contactSentry, simParams->nContactWildcards,
@@ -2303,7 +2305,8 @@ inline void DEMDynamicThread::calculateForces() {
         size_t blocks_needed_for_acc_prep =
             (simParams->nOwnerBodies + DEME_MAX_THREADS_PER_BLOCK - 1) / DEME_MAX_THREADS_PER_BLOCK;
 
-        DEME_CHECK_LAUNCH(prep_force_kernels->kernel("prepareAccArrays")
+        if ((size_t)(blocks_needed_for_acc_prep) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+            DEME_CHECK_LAUNCH(prep_force_kernels->kernel("prepareAccArrays")
             .instantiate()
             .configure(dim3(blocks_needed_for_acc_prep), dim3(DEME_MAX_THREADS_PER_BLOCK), 0, streamInfo.stream)
             .launch(&simParams, &granData), "prepareAccArrays");
@@ -2312,7 +2315,8 @@ inline void DEMDynamicThread::calculateForces() {
         // prepareForceArrays needs to clear contact force arrays, only if the user asks us to record contact forces.
         // So...
         if (!solverFlags.useNoContactRecord) {
-            DEME_CHECK_LAUNCH(prep_force_kernels->kernel("prepareForceArrays")
+            if ((size_t)(blocks_needed_for_force_prep) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+                DEME_CHECK_LAUNCH(prep_force_kernels->kernel("prepareForceArrays")
                 .instantiate()
                 .configure(dim3(blocks_needed_for_force_prep), dim3(DEME_MAX_THREADS_PER_BLOCK), 0, streamInfo.stream)
                 .launch(&simParams, &granData, nContactPairs), "prepareForceArrays");
@@ -2328,7 +2332,8 @@ inline void DEMDynamicThread::calculateForces() {
     if (blocks_needed_for_contacts > 0) {
         timers.GetTimer("Calculate contact forces").start();
         // a custom kernel to compute forces
-        DEME_CHECK_LAUNCH(cal_force_kernels->kernel("calculateContactForces")
+        if ((size_t)(blocks_needed_for_contacts) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+            DEME_CHECK_LAUNCH(cal_force_kernels->kernel("calculateContactForces")
             .instantiate()
             .configure(dim3(blocks_needed_for_contacts), dim3(DT_FORCE_CALC_NTHREADS_PER_BLOCK), 0, streamInfo.stream)
             .launch(&simParams, &granData, nContactPairs), "calculateContactForces");
@@ -2348,7 +2353,8 @@ inline void DEMDynamicThread::calculateForces() {
                 blocks_needed_for_contacts =
                     (nContactPairs + DEME_MAX_THREADS_PER_BLOCK - 1) / DEME_MAX_THREADS_PER_BLOCK;
                 // This does both acc and ang acc
-                DEME_CHECK_LAUNCH(collect_force_kernels->kernel("forceToAcc")
+                if ((size_t)(blocks_needed_for_contacts) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+                    DEME_CHECK_LAUNCH(collect_force_kernels->kernel("forceToAcc")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_contacts), dim3(DEME_MAX_THREADS_PER_BLOCK), 0, streamInfo.stream)
                     .launch(&granData, nContactPairs), "forceToAcc");
@@ -2844,7 +2850,8 @@ float* DEMDynamicThread::inspectCall(const std::shared_ptr<jitify::Program>& ins
     DEME_DUAL_ARRAY_RESIZE_NOVAL(m_reduceRes, returnSize);
     float* res = (float*)m_reduceRes.device();
     size_t blocks_needed = (n + DEME_MAX_THREADS_PER_BLOCK - 1) / DEME_MAX_THREADS_PER_BLOCK;
-    DEME_CHECK_LAUNCH(inspection_kernel->kernel(kernel_name)
+    if ((size_t)(blocks_needed) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+        DEME_CHECK_LAUNCH(inspection_kernel->kernel(kernel_name)
         .instantiate()
         .configure(dim3(blocks_needed), dim3(DEME_MAX_THREADS_PER_BLOCK), 0, streamInfo.stream)
         .launch(&granData, &simParams, resArr, boolArrExclude, n, owner_type), std::string(kernel_name).c_str());

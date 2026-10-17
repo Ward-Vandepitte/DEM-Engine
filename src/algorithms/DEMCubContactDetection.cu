@@ -130,7 +130,8 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             (simParams->nSpheresGM + DEME_NUM_BODIES_PER_BLOCK - 1) / DEME_NUM_BODIES_PER_BLOCK;
 
         DEME_WEDGE_TRACE("CD k:getNumberOfBinsEachSphereTouches L97");
-        DEME_CHECK_LAUNCH(bin_sphere_kernels->kernel("getNumberOfBinsEachSphereTouches")
+        if ((size_t)(blocks_needed_for_bodies) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+            DEME_CHECK_LAUNCH(bin_sphere_kernels->kernel("getNumberOfBinsEachSphereTouches")
             .instantiate()
             .configure(dim3(blocks_needed_for_bodies), dim3(DEME_NUM_BODIES_PER_BLOCK), 0, this_stream)
             .launch(&simParams, &granData, numBinsSphereTouches, numAnalGeoSphereTouches), "getNumberOfBinsEachSphereTouches");
@@ -194,7 +195,8 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
         // This kernel is also responsible of figuring out sphere--analytical geometry pairs
         DEME_WEDGE_TRACE("CD k:populateBinSphereTouchingPairs L157 nBinSphPairs=%zu",
                          (size_t)(*pNumBinSphereTouchPairs));
-        DEME_CHECK_LAUNCH(bin_sphere_kernels->kernel("populateBinSphereTouchingPairs")
+        if ((size_t)(blocks_needed_for_bodies) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+            DEME_CHECK_LAUNCH(bin_sphere_kernels->kernel("populateBinSphereTouchingPairs")
             .instantiate()
             .configure(dim3(blocks_needed_for_bodies), dim3(DEME_NUM_BODIES_PER_BLOCK), 0, this_stream)
             .launch(&simParams, &granData, numBinsSphereTouchesScan, numAnalGeoSphereTouchesScan,
@@ -320,7 +322,8 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             size_t blocks_needed_for_tri =
                 (simParams->nTriGM + DEME_NUM_TRIANGLE_PER_BLOCK - 1) / DEME_NUM_TRIANGLE_PER_BLOCK;
             DEME_WEDGE_TRACE("CD k:makeTriangleSandwich L275");
-            DEME_CHECK_LAUNCH(bin_triangle_kernels->kernel("makeTriangleSandwich")
+            if ((size_t)(blocks_needed_for_tri) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+                DEME_CHECK_LAUNCH(bin_triangle_kernels->kernel("makeTriangleSandwich")
                 .instantiate()
                 .configure(dim3(blocks_needed_for_tri), dim3(DEME_NUM_TRIANGLE_PER_BLOCK), 0, this_stream)
                 .launch(&simParams, &granData, sandwichANode1, sandwichANode2, sandwichANode3, sandwichBNode1,
@@ -334,7 +337,8 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
                 (binsTriangleTouches_t*)scratchPad.allocateTempVector("numBinsTriTouches", CD_temp_arr_bytes);
             {
                 DEME_WEDGE_TRACE("CD k:getNumberOfBinsEachTriangleTouches L288");
-                DEME_CHECK_LAUNCH(bin_triangle_kernels->kernel("getNumberOfBinsEachTriangleTouches")
+                if ((size_t)(blocks_needed_for_tri) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+                    DEME_CHECK_LAUNCH(bin_triangle_kernels->kernel("getNumberOfBinsEachTriangleTouches")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_tri), dim3(DEME_NUM_TRIANGLE_PER_BLOCK), 0, this_stream)
                     .launch(&simParams, &granData, numBinsTriTouches, sandwichANode1, sandwichANode2, sandwichANode3,
@@ -376,7 +380,8 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
                 (bodyID_t*)scratchPad.allocateTempVector("triIDsEachBinTouches", CD_temp_arr_bytes);
             {
                 DEME_WEDGE_TRACE("CD k:populateBinTriangleTouchingPairs L328");
-                DEME_CHECK_LAUNCH(bin_triangle_kernels->kernel("populateBinTriangleTouchingPairs")
+                if ((size_t)(blocks_needed_for_tri) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+                    DEME_CHECK_LAUNCH(bin_triangle_kernels->kernel("populateBinTriangleTouchingPairs")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_tri), dim3(DEME_NUM_TRIANGLE_PER_BLOCK), 0, this_stream)
                     .launch(&simParams, &granData, numBinsTriTouchesScan, binIDsEachTriTouches, triIDsEachBinTouches,
@@ -514,7 +519,8 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
         if (blocks_needed_for_bins_sph > 0) {
             DEME_WEDGE_TRACE("CD k:getNumberOfSphereContactsEachBin L459 nActiveBins=%zu maxGeoInBin=%u",
                              (size_t)(*pNumActiveBins), (unsigned)stateParams.maxSphFoundInBin);
-            DEME_CHECK_LAUNCH(sphere_contact_kernels->kernel("getNumberOfSphereContactsEachBin")
+            if ((size_t)(blocks_needed_for_bins_sph) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+                DEME_CHECK_LAUNCH(sphere_contact_kernels->kernel("getNumberOfSphereContactsEachBin")
                 .instantiate()
                 .configure(dim3(blocks_needed_for_bins_sph), dim3(DEME_KT_CD_NTHREADS_PER_BLOCK), 0, this_stream)
                 .launch(&simParams, &granData, sphereIDsEachBinTouches_sorted, activeBinIDs, numSpheresBinTouches,
@@ -523,7 +529,8 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
 
             if (blocks_needed_for_bins_tri > 0) {
                 DEME_WEDGE_TRACE("CD k:getNumberOfSphTriContactsEachBin L467");
-                DEME_CHECK_LAUNCH(sphTri_contact_kernels->kernel("getNumberOfSphTriContactsEachBin")
+                if ((size_t)(blocks_needed_for_bins_tri) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+                    DEME_CHECK_LAUNCH(sphTri_contact_kernels->kernel("getNumberOfSphTriContactsEachBin")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_bins_tri), dim3(DEME_KT_CD_NTHREADS_PER_BLOCK), 0, this_stream)
                     .launch(&simParams, &granData, sphereIDsEachBinTouches_sorted, activeBinIDs, numSpheresBinTouches,
@@ -613,7 +620,8 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
             // Then fill in those contacts
             DEME_WEDGE_TRACE("CD k:populateSphSphContactPairsEachBin L553 nSS=%zu nActiveBins=%zu",
                              (size_t)nSphereSphereContact, (size_t)(*pNumActiveBins));
-            DEME_CHECK_LAUNCH(sphere_contact_kernels->kernel("populateSphSphContactPairsEachBin")
+            if ((size_t)(blocks_needed_for_bins_sph) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+                DEME_CHECK_LAUNCH(sphere_contact_kernels->kernel("populateSphSphContactPairsEachBin")
                 .instantiate()
                 .configure(dim3(blocks_needed_for_bins_sph), dim3(DEME_KT_CD_NTHREADS_PER_BLOCK), 0, this_stream)
                 .launch(&simParams, &granData, sphereIDsEachBinTouches_sorted, activeBinIDs, numSpheresBinTouches,
@@ -626,7 +634,8 @@ void contactDetection(std::shared_ptr<jitify::Program>& bin_sphere_kernels,
                 bodyID_t* idTriB = (granData->idGeometryB + nSphereGeoContact + nSphereSphereContact);
                 dType = (granData->contactType + nSphereGeoContact + nSphereSphereContact);
                 DEME_WEDGE_TRACE("CD k:populateTriSphContactsEachBin L565");
-                DEME_CHECK_LAUNCH(sphTri_contact_kernels->kernel("populateTriSphContactsEachBin")
+                if ((size_t)(blocks_needed_for_bins_tri) > 0)  // #1646 O1: an empty grid is a no-op, not a failed launch
+                    DEME_CHECK_LAUNCH(sphTri_contact_kernels->kernel("populateTriSphContactsEachBin")
                     .instantiate()
                     .configure(dim3(blocks_needed_for_bins_tri), dim3(DEME_KT_CD_NTHREADS_PER_BLOCK), 0, this_stream)
                     .launch(&simParams, &granData, sphereIDsEachBinTouches_sorted, activeBinIDs, numSpheresBinTouches,
