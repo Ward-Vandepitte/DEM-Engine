@@ -223,6 +223,11 @@ class DEMKinematicThread {
         // spawning the child thread.
         DEME_GPU_CALL(cudaStreamCreate(&streamInfo.stream));
 
+        // Allocate arrays whose length does not depend on user inputs. This must finish before the constructor returns:
+        // SetFamilyExtraMargin writes familyExtraMarginSize right away, and nothing waits for the worker (#1917).
+        // The caller has already set this thread's device.
+        initAllocation();
+
         // Launch a worker thread bound to this instance
         th = std::move(std::thread([this]() { this->workerThread(); }));
     }

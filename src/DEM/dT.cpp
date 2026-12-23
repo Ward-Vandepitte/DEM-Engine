@@ -2496,9 +2496,6 @@ void DEMDynamicThread::workerThread() {
     // Set the gpu for this thread
     DEME_GPU_CALL(cudaSetDevice(streamInfo.device));
 
-    // Allocate arrays whose length does not depend on user inputs
-    initAllocation();
-
     while (!pSchedSupport->dynamicShouldJoin) {
         {
             std::unique_lock<std::mutex> lock(pSchedSupport->dynamicStartLock);

@@ -133,6 +133,12 @@ if(PYTHON_BUILD)
 		-static-libgcc -static-libstdc++
 	)
 
+	# The static libstdc++ must stay private to this module. Exported, its STB_GNU_UNIQUE locale symbols merge with those of
+	# a libstdc++.so loaded earlier (numpy loads one), and writing a number to a stream then segfaults (#1919).
+	if(UNIX AND NOT APPLE)
+		target_link_options(DEME PRIVATE "LINKER:--exclude-libs,libstdc++.a")
+	endif()
+
 	set_target_properties(
 		DEME PROPERTIES
 		POSITION_INDEPENDENT_CODE True
